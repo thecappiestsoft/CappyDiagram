@@ -1,5 +1,7 @@
 # KapiDiagram
 
+🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [KapiDiagram na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapidiagram/)
+
 Projektant diagramów z kapibarą: **bazy danych (E/R)**, **UML**, **schematy blokowe** i **sieci komputerowe** w jednym programie. Działa w przeglądarce, bez instalacji i bez internetu, po polsku i po angielsku. Ma tryb jasny i ciemny.
 
 Jeden projekt (plik **`.KapiDiagram`**) może mieć wiele stron, a każda strona może korzystać z innego modułu. Na przykład w jednym pliku mogą być model bazy, diagram klas i algorytm.
