@@ -146,10 +146,14 @@ with sync_playwright() as p:
         ok(r.startswith(exp) and not r.endswith(':0/0'), f'wklejony tekst → {r}  ({txt.splitlines()[0][:30]})')
 
     print('8. Konwersja w LibreOffice (otwieranie plików pakietu Office)')
-    import shlex; lo = os.system(f'cd {OUT} && timeout 150 soffice --headless --convert-to pdf --outdir {OUT}/lo {shlex.quote(res["vsdx"])} {shlex.quote(res["docx"])} {shlex.quote(res["pptx"])} >/dev/null 2>&1')
-    for k in ['vsdx', 'docx', 'pptx']:
-        pdfp = f'{OUT}/lo/' + os.path.splitext(os.path.basename(res[k]))[0] + '.pdf'
-        ok(os.path.exists(pdfp) and os.path.getsize(pdfp) > 1000, f'LibreOffice otwiera {k} ({os.path.getsize(pdfp) if os.path.exists(pdfp) else 0} B PDF)')
+    import shutil
+    if not shutil.which('soffice'): print('  – pominięto (brak LibreOffice)')
+    else:
+      import shlex
+      for k in ['vsdx', 'docx', 'pptx']:
+          os.system(f'timeout 150 soffice --headless --convert-to pdf --outdir {OUT}/lo-{k} {shlex.quote(res[k])} >/dev/null 2>&1')
+          pdfp = f'{OUT}/lo-{k}/' + os.path.splitext(os.path.basename(res[k]))[0] + '.pdf'
+          ok(os.path.exists(pdfp) and os.path.getsize(pdfp) > 1000, f'LibreOffice otwiera {k} ({os.path.getsize(pdfp) if os.path.exists(pdfp) else 0} B PDF)')
 
     print('9. Cofnij / ponów, kopiuj / wklej')
     r = E("KD.app.newProject('flow'); KD.ed.addNode('flow.proc', {x: 100, y: 100}, {noEdit: true}); KD.ed.select([KD.page().nodes[0].id]); KD.ed.copy(); KD.ed.paste(); const a = KD.page().nodes.length; KD.ui.undo(); const b = KD.page().nodes.length; KD.ui.redo(); return [a, b, KD.page().nodes.length];")

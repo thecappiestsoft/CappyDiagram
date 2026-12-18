@@ -238,6 +238,15 @@ function buildFrom(tables, fks) {
   return pg;
 }
 KD.erParseSql = parseSql;
+/** zgodność ze starym projektantem KapiPasta: { ents: [{ n, x, y, a: [[nazwa, typ, 'pk,ai,nn,uq,fk']] }], rels: [{ a, b, ca, cb, n }] } */
+KD.erFromSpec = spec => {
+  const pg = KD.newPage('er', t('Diagram E/R', 'E/R diagram')); const by = {}; const hasPos = (spec.ents || []).every(e => e.x != null);
+  for (const e of spec.ents || []) { const n = KD.newNode('er.entity', e.x != null ? Math.round(e.x * 1.25) : 0, e.y != null ? Math.round(e.y * 1.2) : 0, { text: e.n }); n.d.attrs = (e.a || []).map(a => { const f = String(a[2] || '').split(',').map(x => x.trim()); return { n: a[0], t: a[1] || 'INT', pk: f.includes('pk'), ai: f.includes('ai'), nn: f.includes('nn') || f.includes('pk'), uq: f.includes('uq'), fk: f.includes('fk') }; }); n.w = 0; KD.SH['er.entity'].auto(n); by[e.n.toLowerCase()] = n; pg.nodes.push(n); }
+  const nc = c => { c = String(c || '1').toUpperCase(); return c === '1' || c === '0..1' ? c : c.startsWith('0') ? '0..N' : '1..N'; };
+  for (const r of spec.rels || []) { const A = by[String(r.a).toLowerCase()], B = by[String(r.b).toLowerCase()]; if (!A || !B) continue; const e = KD.newEdge('er.rel', A.id, B.id, { text: r.n || '' }); e.d = { ca: nc(r.ca), cb: nc(r.cb) }; pg.edges.push(e); }
+  if (!hasPos) KD.autoLayout(pg, { dir: 'LR', gapX: 90, gapY: 50 });
+  return pg;
+};
 
 /* ---------- DBML ---------- */
 function toDbml(pg) {

@@ -339,8 +339,8 @@ const TEMPLATES = [
     ['s', 'flow.term', 'START', 0, 0], ['in', 'flow.io', en() ? 'Read x' : 'Wczytaj x', 0, 1], ['d', 'flow.dec', 'x mod 2 = 0', 0, 2], ['o1', 'flow.io', en() ? 'Write "even"' : 'Wypisz "parzysta"', -0.85, 3.2, 170], ['o2', 'flow.io', en() ? 'Write "odd"' : 'Wypisz "nieparzysta"', 0.85, 3.2, 190], ['e', 'flow.term', 'STOP', 0, 4.4]],
     [['s', 'in'], ['in', 'd'], ['d', 'o1', 1, Lf], ['d', 'o2', 0, R], ['o1', 'e'], ['o2', 'e']]) },
   { id: 'gcd', name: () => t('NWD – algorytm Euklidesa', 'GCD – Euclid’s algorithm'), make: () => build(t('NWD Euklides', 'GCD Euclid'), [
-    ['s', 'flow.term', 'START', 0, 0], ['in', 'flow.io', en() ? 'Read a, b' : 'Wczytaj a, b', 0, 1], ['d', 'flow.dec', 'a ≠ b', 0, 2], ['d2', 'flow.dec', 'a > b', 1, 2], ['p1', 'flow.proc', 'a ← a - b', 1.8, 3], ['p2', 'flow.proc', 'b ← b - a', 1, 3.4], ['o', 'flow.io', en() ? 'Write a' : 'Wypisz a', 0, 3.4], ['e', 'flow.term', 'STOP', 0, 4.4]],
-    [['s', 'in'], ['in', 'd'], ['d', 'd2', 1, R, Lf], ['d2', 'p1', 1, R, T], ['d2', 'p2', 0, B, T], ['p1', 'd', '', B, T], ['p2', 'd', '', B, T], ['d', 'o', 0, B], ['o', 'e']]) },
+    ['s', 'flow.term', 'START', 0, 0], ['in', 'flow.io', en() ? 'Read a, b' : 'Wczytaj a, b', 0, 1], ['d', 'flow.dec', 'a ≠ b', 0, 2.2], ['d2', 'flow.dec', 'a > b', 0, 3.6], ['p1', 'flow.proc', 'a ← a - b', -0.9, 4.8], ['p2', 'flow.proc', 'b ← b - a', 0.9, 4.8], ['o', 'flow.io', en() ? 'Write a' : 'Wypisz a', 1.9, 2.2], ['e', 'flow.term', 'STOP', 2.9, 2.2]],
+    [['s', 'in'], ['in', 'd'], ['d', 'd2', 1, B, T], ['d2', 'p1', 1, Lf, T], ['d2', 'p2', 0, R, T], ['p1', 'd', '', Lf, Lf], ['p2', 'd', '', R, T], ['d', 'o', 0, R, Lf], ['o', 'e', '', R, Lf]]) },
 ];
 
 KD.MOD.flow = {

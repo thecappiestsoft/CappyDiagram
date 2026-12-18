@@ -3,7 +3,7 @@
 (function () {
 const { t, esc, $ } = KD;
 const APP = KD.app = {};
-const Q = new URLSearchParams(location.search);
+const Q = new URLSearchParams(window.KD_PARAMS ? Object.entries(window.KD_PARAMS).filter(([, v]) => typeof v === 'string') : location.search);
 APP.embed = Q.get('embed') === '1';
 const NS = APP.embed ? 'kapidiagram.embed.' + (Q.get('module') || 'x') + '.' : 'kapidiagram.';
 const AUTO = NS + 'autosave', RECENT = 'kapidiagram.recent';
@@ -72,11 +72,13 @@ APP.init = () => {
   $('#logo').innerHTML = KD.LOGO(30);
   let P = null; try { P = JSON.parse(localStorage.getItem(AUTO)); if (P) KD.normalize(P); } catch (e) { P = null; }
   const mod = Q.get('module');
+  const spec = window.KD_PARAMS && window.KD_PARAMS.spec;
+  if (spec && KD.erFromSpec) { P = KD.newProject('er'); P.pages[0] = KD.erFromSpec(spec); P.title = window.KD_PARAMS.title || P.pages[0].name; }
   if (!P) { P = KD.newProject(KD.MOD[mod] ? mod : 'flow'); if (APP.embed && KD.MOD[mod] && KD.MOD[mod].templates && Q.get('sample') !== '0') { P.pages[0] = KD.MOD[mod].templates[0].make(); } }
   KD.P = P;
   KD.ed.init(); KD.ui.init(); KD.ui.renderAll();
   document.title = `${KD.P.title} – KapiDiagram`;
-  requestAnimationFrame(() => { if (!KD.page().nodes.length) { Object.assign(KD.page().view, { x: 60, y: 50, z: 1 }); KD.render(); } else if (!localStorage.getItem(AUTO) || APP.embed) KD.ed.fit(); else KD.render(); });
+  requestAnimationFrame(() => { if (!KD.page().nodes.length) { Object.assign(KD.page().view, { x: 60, y: 50, z: 1 }); KD.render(); } else if (!localStorage.getItem(AUTO) || APP.embed || spec) KD.ed.fit(); else KD.render(); });
   if (!APP.embed && !Q.get('nostart') && (!KD.prefs.seen || !KD.page().nodes.length)) KD.ui.start(true);
   KD.prefs.seen = true; KD.savePrefs();
   window.addEventListener('beforeunload', () => { try { localStorage.setItem(AUTO, serialize()); } catch (e) { } });

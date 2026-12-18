@@ -1,7 +1,7 @@
 """Zrzut ekranu i błędy konsoli: python3 tools/shot.py out.png "js" [szer] [wys]"""
 import sys, os, threading, http.server, functools, socketserver
 from playwright.sync_api import sync_playwright
-root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+root = os.environ.get('ROOT') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 H = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
 class S(socketserver.TCPServer): allow_reuse_address = True
 class Q(http.server.SimpleHTTPRequestHandler):

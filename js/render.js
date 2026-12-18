@@ -116,7 +116,7 @@ function segHitsRect(a, b, r, pad = 2) {
 function simplify(pts) {
   const o = [];
   for (const p of pts) { const q = { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 }; if (o.length && Math.abs(o[o.length - 1].x - q.x) < 0.5 && Math.abs(o[o.length - 1].y - q.y) < 0.5) continue; o.push(q); }
-  for (let i = o.length - 2; i > 0; i--) { const a = o[i - 1], b = o[i], c = o[i + 1]; if ((Math.abs(a.x - b.x) < 0.5 && Math.abs(b.x - c.x) < 0.5) || (Math.abs(a.y - b.y) < 0.5 && Math.abs(b.y - c.y) < 0.5)) o.splice(i, 1); }
+  for (let i = o.length - 2; i > 0; i--) { const a = o[i - 1], b = o[i], c = o[i + 1]; const vx = Math.abs(a.x - b.x) < 0.5 && Math.abs(b.x - c.x) < 0.5 && Math.sign(b.y - a.y) === Math.sign(c.y - b.y), hy = Math.abs(a.y - b.y) < 0.5 && Math.abs(b.y - c.y) < 0.5 && Math.sign(b.x - a.x) === Math.sign(c.x - b.x); if (vx || hy) o.splice(i, 1); }
   return o;
 }
 const STUB = 18;
