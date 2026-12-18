@@ -84,7 +84,7 @@ const MENUS = {
     { icon: '💾', label: t('Zapisz', 'Save'), key: 'Ctrl+S', on: () => KD.app.save() },
     { icon: '📑', label: t('Zapisz jako…', 'Save as…'), key: 'Ctrl+Shift+S', on: () => KD.app.save(true) },
     '-', { icon: '📥', label: t('Importuj…', 'Import…'), on: () => UI.importDlg() }, { icon: '📤', label: t('Eksportuj…', 'Export…'), key: 'Ctrl+E', on: () => UI.exportDlg() },
-    '-', { icon: '🖨️', label: t('Drukuj stronę', 'Print page'), key: 'Ctrl+P', on: () => KD.io.print() }, { icon: '🖨️', label: t('Drukuj wszystkie strony', 'Print all pages'), on: () => KD.io.print(true) },
+    '-', { icon: '🖨️', label: t('Drukuj…', 'Print…'), key: 'Ctrl+P', on: () => UI.printDlg() },
     { icon: '📋', label: t('Kopiuj obraz strony', 'Copy page image'), on: () => KD.io.copyImage() },
   ],
   edit: () => [
@@ -305,7 +305,7 @@ UI.exportDlg = (sel) => {
     const f = ev.target.closest('[data-f]'); if (f) { cur = F.find(x => x.id === f.dataset.f); draw(); return; }
     const ob = ev.target.closest('[data-o][data-v]'); if (ob) { const v = ob.dataset.v; o[ob.dataset.o] = isNaN(+v) ? v : +v; draw(); return; }
     const a = ev.target.closest('[data-act]'); if (!a) return;
-    if (a.dataset.act === 'print') { UI.closeModal(); KD.io.print(o.all); }
+    if (a.dataset.act === 'print') { UI.printDlg(); }
     if (a.dataset.act === 'copyimg') KD.io.copyImage();
     if (a.dataset.act === 'copytxt') UI.copy(cur.text());
     if (a.dataset.act === 'go') { a.disabled = true; a.textContent = '⏳ ' + t('Przygotowuję…', 'Preparing…'); KD.prefs.lastExport = cur.id; KD.prefs.expOpts = o; KD.savePrefs(); try { await cur.run(o); UI.toast('✅ ' + t('Wyeksportowano', 'Exported') + ': ' + cur.name); UI.closeModal(); } catch (e) { console.error(e); UI.toast('⛔ ' + e.message, 'err'); a.disabled = false; a.textContent = t('Eksportuj', 'Export'); } }
@@ -316,6 +316,25 @@ UI.exportDlg = (sel) => {
 function hintFor(id) {
   return ({ kd: t('Plik projektu ze wszystkimi stronami – otworzysz go ponownie w KapiDiagramie.', 'Project file with all pages – reopen it in KapiDiagram.'), png: t('Obraz bezstratny – idealny do dokumentów i prezentacji.', 'Lossless image – ideal for documents and slides.'), jpg: t('Mniejszy plik, białe tło.', 'Smaller file, white background.'), webp: t('Nowoczesny format do stron WWW.', 'Modern web format.'), bmp: t('Format dla starszych programów (np. Paint).', 'For older programs (e.g. Paint).'), svg: t('Grafika wektorowa – ostra przy każdym powiększeniu.', 'Vector graphics – sharp at any zoom.'), pdf: t('Dokument do druku lub wysłania.', 'A document to print or send.'), docx: t('Dokument Word z diagramem i podpisem.', 'Word document with the diagram and caption.'), pptx: t('Prezentacja – każda strona to osobny slajd.', 'Presentation – each page is a slide.'), html: t('Jedna strona, którą otworzysz w każdej przeglądarce (z przybliżaniem).', 'A single page that opens in any browser (with zoom).'), md: t('Dokument z blokami Mermaid – wyświetli się na GitHubie.', 'Document with Mermaid blocks – renders on GitHub.'), drawio: t('Otworzysz w diagrams.net (draw.io) i dalej edytujesz.', 'Open and keep editing in diagrams.net (draw.io).'), vsdx: t('Podstawowe kształty, teksty i połączenia dla Visio i LibreOffice Draw.', 'Basic shapes, text and connectors for Visio and LibreOffice Draw.'), graphml: t('Dla programu yEd i narzędzi do grafów.', 'For yEd and graph tools.'), dot: t('Tekstowy opis grafu dla Graphviza.', 'Text graph description for Graphviz.'), mmd: t('Tekstowy diagram Mermaid (GitHub, Notion, dokumentacja).', 'Mermaid text diagram (GitHub, Notion, docs).'), puml: t('Tekstowy diagram PlantUML.', 'PlantUML text diagram.') })[id] || t('Plik tekstowy wygenerowany z diagramu.', 'Text file generated from the diagram.');
 }
+
+/* ---------- okno drukowania ---------- */
+UI.printDlg = () => {
+  const o = Object.assign({ all: false, paper: 'a4', orient: 'auto', title: true, fit: true }, KD.prefs.printOpts || {});
+  const m = UI.modal(`<div class="mh">🖨️ ${t('Drukuj', 'Print')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb exp pr"><div class="exp-prev"><div class="thumb"></div></div><div class="exp-opts"></div></div><div class="mf"><span class="hint">${t('W oknie drukowania możesz też wybrać „Zapisz jako PDF”.', 'In the print window you can also choose “Save as PDF”.')}</span><span class="sp"></span><button class="btn" data-close>${t('Anuluj', 'Cancel')}</button><button class="btn pri" data-act="go">🖨️ ${t('Drukuj', 'Print')}</button></div>`, 'wide');
+  const draw = () => {
+    m.querySelector('.thumb').innerHTML = KD.pageSVG(KD.page(), { bg: '#ffffff', title: o.title ? KD.page().name : '' });
+    const seg = (k, list) => `<div class="seg">${list.map(([v, l]) => `<button class="${o[k] === v ? 'on' : ''}" data-o="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+    m.querySelector('.exp-opts').innerHTML = (KD.P.pages.length > 1 ? `<div class="fld"><span>${t('Co drukować', 'What to print')}</span>${seg('all', [[false, t('bieżąca strona', 'current page')], [true, t('wszystkie strony', 'all pages') + ` (${KD.P.pages.length})`]])}</div>` : '') +
+      `<div class="fld"><span>${t('Papier', 'Paper')}</span>${seg('paper', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter']])}</div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span>${seg('orient', [['auto', t('automatyczna', 'automatic')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]])}</div>` +
+      `<label class="chk"><input type="checkbox" data-o="fit"${o.fit ? ' checked' : ''}> ${t('dopasuj do strony', 'fit to page')}</label><br><label class="chk"><input type="checkbox" data-o="title"${o.title ? ' checked' : ''}> ${t('tytuł na górze strony', 'title at the top')}</label>`;
+  };
+  m.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-o][data-v]'); if (b) { const v = b.dataset.v; o[b.dataset.o] = v === 'true' ? true : v === 'false' ? false : v; draw(); return; }
+    if (ev.target.closest('[data-act="go"]')) { KD.prefs.printOpts = o; KD.savePrefs(); UI.closeModal(); KD.io.print(o); }
+  });
+  m.addEventListener('change', ev => { const el = ev.target; if (el.dataset.o) { o[el.dataset.o] = el.checked; draw(); } });
+  draw();
+};
 
 /* ---------- okno importu ---------- */
 UI.importDlg = () => {
@@ -364,7 +383,7 @@ UI.init = () => {
   $$('.tb-menu').forEach(b => b.addEventListener('click', () => { const open = b.classList.contains('open'); UI.closeMenus(); if (open) return; const r = b.getBoundingClientRect(); UI.menuAt(r.left, r.bottom + 4, MENUS[b.dataset.menu]()); b.classList.add('open'); }));
   $('#title').addEventListener('input', ev => { KD.P.title = ev.target.value || t('Bez nazwy', 'Untitled'); KD.dirty(); UI.renderTop(); });
   $('#title').addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.target.blur(); });
-  const act = { newBtn: () => UI.start(), openBtn: () => KD.app.open(), saveBtn: () => KD.app.save(), undoBtn: UI.undo, redoBtn: UI.redo, expBtn: () => UI.exportDlg(), impBtn: () => UI.importDlg(), langBtn: () => KD.app.setLang(KD.lang === 'pl' ? 'en' : 'pl'), themeBtn: () => KD.app.theme(), helpBtn: UI.help, zIn: () => KD.ed.zoomAt(KD.page().view.z * 1.2), zOut: () => KD.ed.zoomAt(KD.page().view.z / 1.2), zFit: () => KD.ed.fit(), zoomLbl: () => KD.ed.zoomAt(1), layBtn: () => UI.autoLayout() };
+  const act = { newBtn: () => UI.start(), openBtn: () => KD.app.open(), saveBtn: () => KD.app.save(), undoBtn: UI.undo, redoBtn: UI.redo, expBtn: () => UI.exportDlg(), printBtn: () => UI.printDlg(), impBtn: () => UI.importDlg(), langBtn: () => KD.app.setLang(KD.lang === 'pl' ? 'en' : 'pl'), themeBtn: () => KD.app.theme(), helpBtn: UI.help, zIn: () => KD.ed.zoomAt(KD.page().view.z * 1.2), zOut: () => KD.ed.zoomAt(KD.page().view.z / 1.2), zFit: () => KD.ed.fit(), zoomLbl: () => KD.ed.zoomAt(1), layBtn: () => UI.autoLayout() };
   for (const [id, fn] of Object.entries(act)) { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); }
   $$('[data-tool]').forEach(b => b.addEventListener('click', () => { KD.ed.tool = b.dataset.tool; UI.renderTop(); $('#stage').classList.toggle('grab', KD.ed.tool === 'hand'); }));
   document.addEventListener('keydown', ev => { if (ev.key === 'F1') { ev.preventDefault(); UI.help(); } });

@@ -53,6 +53,31 @@ const DEV = {
 const isL2 = type => (DEV[type] || [])[5] === 'l2';
 const isRouter = type => !!(DEV[type] || [])[4];
 const defIfaces = type => isRouter(type) ? [{ n: 'Gi0/0', ip: '' }, { n: 'Gi0/1', ip: '' }] : isL2(type) || type === 'net.cloud' ? [] : [{ n: 'eth0', ip: '' }];
+/* ---------- ramka informacyjna pod urządzeniem (rozwijana) ---------- */
+function boxLines(n, type) {
+  const L = [];
+  for (const i of n.d.ifaces || []) if (i.ip) L.push([isRouter(type) || (n.d.ifaces || []).length > 1 ? i.n : 'IP', i.ip + (i.vlan ? '  VLAN ' + i.vlan : '')]);
+  if (n.d.gw && !isRouter(type)) L.push([t('Brama', 'GW'), n.d.gw]);
+  if (n.d.vlan && isL2(type)) L.push(['VLAN', n.d.vlan]);
+  return L;
+}
+function boxGeom(n, type, pg) {
+  const L = boxLines(n, type); const open = L.length && n.d.open !== false && (!pg || pg.opts.netLabels !== false);
+  const side = pg && pg.opts.netBox === 'r';
+  const kw = Math.max(0, ...L.map(l => KD.measure(l[0], 10.5, true, false, true))), vw = Math.max(0, ...L.map(l => KD.measure(l[1], 10.5, false, false, true)));
+  const head = KD.measure(n.text, 12, true) + (L.length ? 34 : 14);
+  const w = Math.ceil(Math.max(head, open ? kw + vw + 26 : 0, 40)); const h = 22 + (open ? L.length * 15 + 6 : 0);
+  return side ? { x: n.w + 8, y: Math.max(0, n.h / 2 - 11), w, h, open, L, side } : { x: n.w / 2 - w / 2, y: n.h + 4, w, h, open, L, side };
+}
+function infoBox(n, type, pg, c, st) {
+  const B = boxGeom(n, type, pg);
+  let s = `<g class="net-box"><rect x="${B.x}" y="${B.y}" width="${B.w}" height="${B.h}" rx="7" fill="#ffffff" fill-opacity="0.96" stroke="${c.main}" stroke-opacity="0.55" stroke-width="1.2"/>`;
+  s += `<path d="M${B.x + 7} ${B.y}H${B.x + B.w - 7}Q${B.x + B.w} ${B.y} ${B.x + B.w} ${B.y + 7}V${B.y + 21}H${B.x}V${B.y + 7}Q${B.x} ${B.y} ${B.x + 7} ${B.y}Z" fill="${c.main}" fill-opacity="${B.open ? 0.14 : 0.08}"/>`;
+  s += `<text x="${B.x + 8}" y="${B.y + 15}" font-size="12" font-weight="700" fill="${st.color}" font-family="${esc(FONT)}">${esc(n.text)}</text>`;
+  if (B.L.length) s += `<g class="kd-tog" data-tog="${n.id}" style="cursor:pointer"><rect x="${B.x + B.w - 24}" y="${B.y + 3}" width="18" height="16" rx="4" fill="${c.main}" fill-opacity="0.18"/><text x="${B.x + B.w - 15}" y="${B.y + 15}" text-anchor="middle" font-size="10" fill="${c.dark}" font-family="${esc(FONT)}">${B.open ? '▾' : '▸'}</text></g>`;
+  if (B.open) B.L.forEach(([k, v], i) => { const y = B.y + 34 + i * 15; s += `<text x="${B.x + 8}" y="${y}" font-size="10.5" font-weight="700" fill="${c.dark}" font-family="${esc(MONO)}">${esc(k)}</text><text x="${B.x + B.w - 8}" y="${y}" text-anchor="end" font-size="10.5" fill="#334155" font-family="${esc(MONO)}">${esc(v)}</text>`; });
+  return s + '</g>';
+}
 for (const [type, [icon, name, label, col]] of Object.entries(DEV)) {
   KD.shape(type, {
     mod: 'net', name, w: 64, h: 64, keepRatio: true, text: label, anchorGeo: 'rect', gloss: false,
@@ -62,17 +87,12 @@ for (const [type, [icon, name, label, col]] of Object.entries(DEV)) {
       const sc = Math.min(n.w, n.h) / 64; const c = COL[n.st.tint || col] || COL[col];
       let s = `<g transform="translate(${(n.w - 64 * sc) / 2},${(n.h - 64 * sc) / 2}) scale(${sc})"${o.flat ? '' : ' filter="url(#kdSh)"'}>${ICON[icon](c)}</g>`;
       s += `<rect x="0" y="0" width="${n.w}" height="${n.h}" fill="transparent"/>`;
-      s += `<text x="${n.w / 2}" y="${n.h + 15}" text-anchor="middle" font-size="${st.fs}" font-weight="700" fill="${st.color}" font-family="${esc(FONT)}">${esc(n.text)}</text>`;
-      const pg = o.page || KD.P && KD.page();
-      if (!pg || pg.opts.netLabels !== false) {
-        const lines = (n.d.ifaces || []).filter(i => i.ip).map(i => (isRouter(type) ? `${i.n}: ` : '') + i.ip + (i.vlan ? ` · VLAN ${i.vlan}` : ''));
-        if (n.d.vlan && isL2(type)) lines.push('VLAN ' + n.d.vlan);
-        lines.forEach((l, k) => { s += `<text x="${n.w / 2}" y="${n.h + 29 + k * 13}" text-anchor="middle" font-size="10.5" fill="#475569" font-family="${esc(MONO)}">${esc(l)}</text>`; });
-      }
+      const pg = o.page || (KD.P && KD.page());
+      s += infoBox(n, type, pg, c, st);
       return s;
     },
-    textBox: n => ({ x: -40, y: n.h + 2, w: n.w + 80, h: 18 }),
-    outer: (n, pg) => { const k = pg && pg.opts.netLabels === false ? 0 : (n.d.ifaces || []).filter(i => i.ip).length + (n.d.vlan ? 1 : 0); const w = Math.max(n.w, ...((n.d.ifaces || []).map(i => KD.measure((isRouter(type) ? i.n + ': ' : '') + (i.ip || ''), 10.5) + 8)), KD.measure(n.text, 12, true) + 8); return { x: n.x + n.w / 2 - w / 2, y: n.y, w, h: n.h + 20 + k * 13 }; },
+    textBox: n => { const B = boxGeom(n, type, KD.P && KD.page()); return { x: B.x + 4, y: B.y + 2, w: B.w - 30, h: 18 }; },
+    outer: (n, pg) => { const B = boxGeom(n, type, pg); const x1 = Math.min(n.x, n.x + B.x), y1 = n.y, x2 = Math.max(n.x + n.w, n.x + B.x + B.w), y2 = Math.max(n.y + n.h, n.y + B.y + B.h); return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }; },
   });
 }
 const LINKS = { eth: [N('Kabel miedziany (Ethernet)', 'Copper cable (Ethernet)'), '#334155', ''], fiber: [N('Światłowód', 'Fiber optic'), '#ea580c', ''], wifi: [N('Połączenie bezprzewodowe', 'Wireless link'), '#0284c7', '3 5'], serial: [N('Łącze szeregowe / WAN', 'Serial / WAN link'), '#dc2626', ''], cross: [N('Kabel krosowany', 'Crossover cable'), '#334155', '10 4 2 4'] };
@@ -176,7 +196,7 @@ function inspEdge(e, pg) {
   const opts = (n, v) => { const list = isL2(n.type) ? [] : (n.d.ifaces || []).map(i => i.n); return `<input data-k="${n === A ? 'd.pa' : 'd.pb'}" list="kd-ports-${n.id}" value="${esc(v || '')}" spellcheck="false"><datalist id="kd-ports-${n.id}">${list.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`; };
   return `<div class="ins-sec"><div class="ins-h">🔌 ${t('Połączenie', 'Link')}</div><div class="row2"><label class="fld">${t('Port', 'Port')} ${esc(A.text)}${opts(A, e.d.pa)}</label><label class="fld">${t('Port', 'Port')} ${esc(B.text)}${opts(B, e.d.pb)}</label></div><label class="fld">${t('Opis (np. przepustowość)', 'Label (e.g. bandwidth)')}<input data-k="text" value="${esc(e.text || '')}" placeholder="1 Gb/s"></label></div>`;
 }
-function inspPage(pg) { return `<div class="ins-sec"><div class="ins-h">🌐 ${t('Sieć', 'Network')}</div><label class="chk"><input type="checkbox" data-pk="netLabels"${pg.opts.netLabels !== false ? ' checked' : ''}> ${t('Pokazuj adresy IP pod urządzeniami', 'Show IP addresses under devices')}</label><label class="chk"><input type="checkbox" data-pk="card" data-on="always" data-off="hover"${pg.opts.card === 'always' ? ' checked' : ''}> ${t('Zawsze pokazuj nazwy portów (inaczej po najechaniu)', 'Always show port names (otherwise on hover)')}</label></div>`; }
+function inspPage(pg) { return `<div class="ins-sec"><div class="ins-h">🌐 ${t('Sieć', 'Network')}</div><label class="chk"><input type="checkbox" data-pk="netLabels"${pg.opts.netLabels !== false ? ' checked' : ''}> ${t('Pokazuj ramki z adresami IP', 'Show IP address boxes')}</label><label class="fld">${t('Położenie ramek', 'Box position')}<select data-pk="netBox"><option value="b"${pg.opts.netBox !== 'r' ? ' selected' : ''}>${t('pod urządzeniem', 'below the device')}</option><option value="r"${pg.opts.netBox === 'r' ? ' selected' : ''}>${t('obok urządzenia', 'next to the device')}</option></select></label><div class="row"><button class="btn xs" data-act="net.openAll">▾ ${t('Rozwiń wszystkie', 'Expand all')}</button><button class="btn xs" data-act="net.closeAll">▸ ${t('Zwiń wszystkie', 'Collapse all')}</button></div><label class="chk"><input type="checkbox" data-pk="card" data-on="always" data-off="hover"${pg.opts.card === 'always' ? ' checked' : ''}> ${t('Zawsze pokazuj nazwy portów (inaczej po najechaniu)', 'Always show port names (otherwise on hover)')}</label></div>`; }
 function input(el, sel) {
   const n = sel[0]; if (!n || !DEV[n.type] || !el.dataset.if) return false;
   const i = n.d.ifaces[+el.closest('tr').dataset.i]; const old = i.n; i[el.dataset.if] = el.value.trim();
@@ -185,6 +205,7 @@ function input(el, sel) {
 }
 function act(name, el, sel, pg) {
   const n = sel[0];
+  if (name === 'net.openAll' || name === 'net.closeAll') { pg.nodes.forEach(m => { if (DEV[m.type]) m.d.open = name === 'net.openAll'; }); return 'all'; }
   if (name === 'net.tint') { n.st.tint = el.dataset.v; return 'all'; }
   if (name === 'net.addIf') { const k = n.d.ifaces.length; n.d.ifaces.push({ n: isRouter(n.type) ? `Gi0/${k}` : `eth${k}`, ip: '' }); return 'all'; }
   if (name === 'net.delIf') { n.d.ifaces.splice(+el.dataset.i, 1); return 'all'; }
@@ -215,8 +236,8 @@ const TEMPLATES = [
   { id: 'lan', name: () => t('Sieć domowa / pracownia', 'Home / classroom LAN'), make() {
     const pg = KD.newPage('net', t('Sieć LAN', 'LAN'));
     const net = dev(pg, 'net.cloud', 'Internet', 330, 20); const r = dev(pg, 'net.router', 'R1', 346, 150, [['Gi0/0', '203.0.113.2/30'], ['Gi0/1', '192.168.1.1/24']]);
-    const sw = dev(pg, 'net.switch', 'SW1', 346, 290); const ap = dev(pg, 'net.ap', 'AP1', 580, 290);
-    const p1 = dev(pg, 'net.pc', 'PC1', 140, 430, '192.168.1.10/24', '192.168.1.1'), p2 = dev(pg, 'net.pc', 'PC2', 290, 430, '192.168.1.11/24', '192.168.1.1'), s = dev(pg, 'net.server', 'SRV1', 440, 430, '192.168.1.5/24', '192.168.1.1'), pr = dev(pg, 'net.printer', 'PRN1', 120, 290, '192.168.1.20/24', '192.168.1.1'), l = dev(pg, 'net.laptop', 'Laptop1', 640, 430, '192.168.1.50/24', '192.168.1.1');
+    const sw = dev(pg, 'net.switch', 'SW1', 346, 290); const ap = dev(pg, 'net.ap', 'AP1', 640, 290);
+    const p1 = dev(pg, 'net.pc', 'PC1', 90, 450, '192.168.1.10/24', '192.168.1.1'), p2 = dev(pg, 'net.pc', 'PC2', 280, 450, '192.168.1.11/24', '192.168.1.1'), s = dev(pg, 'net.server', 'SRV1', 470, 450, '192.168.1.5/24', '192.168.1.1'), pr = dev(pg, 'net.printer', 'PRN1', 90, 290, '192.168.1.20/24', '192.168.1.1'), l = dev(pg, 'net.laptop', 'Laptop1', 680, 450, '192.168.1.50/24', '192.168.1.1');
     link(pg, net, r, 'net.serial', 'WAN', 'Gi0/0'); link(pg, r, sw, 'net.eth', 'Gi0/1', 'Fa0/1'); link(pg, sw, p1); link(pg, sw, p2); link(pg, sw, s); link(pg, sw, pr); link(pg, sw, ap, 'net.eth'); link(pg, ap, l, 'net.wifi');
     return pg;
   } },
@@ -224,7 +245,7 @@ const TEMPLATES = [
     const pg = KD.newPage('net', t('Dwie podsieci', 'Two subnets'));
     const r = dev(pg, 'net.router', 'R1', 340, 40, [['Gi0/0', '10.0.10.1/24'], ['Gi0/1', '10.0.20.1/24']]);
     const s1 = dev(pg, 'net.switch', 'SW1', 160, 180), s2 = dev(pg, 'net.switch', 'SW2', 520, 180);
-    const a = [dev(pg, 'net.pc', 'PC1', 60, 330, '10.0.10.11/24', '10.0.10.1'), dev(pg, 'net.pc', 'PC2', 240, 330, '10.0.10.12/24', '10.0.10.1')], b = [dev(pg, 'net.pc', 'PC3', 440, 330, '10.0.20.11/24', '10.0.20.1'), dev(pg, 'net.server', 'SRV1', 610, 330, '10.0.20.5/24', '10.0.20.1')];
+    const a = [dev(pg, 'net.pc', 'PC1', 40, 340, '10.0.10.11/24', '10.0.10.1'), dev(pg, 'net.pc', 'PC2', 230, 340, '10.0.10.12/24', '10.0.10.1')], b = [dev(pg, 'net.pc', 'PC3', 450, 340, '10.0.20.11/24', '10.0.20.1'), dev(pg, 'net.server', 'SRV1', 640, 340, '10.0.20.5/24', '10.0.20.1')];
     link(pg, r, s1, 'net.eth', 'Gi0/0', 'Fa0/24'); link(pg, r, s2, 'net.eth', 'Gi0/1', 'Fa0/24'); a.forEach(x => link(pg, s1, x)); b.forEach(x => link(pg, s2, x));
     return pg;
   } },

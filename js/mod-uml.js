@@ -226,7 +226,9 @@ function classModel(pg) {
     if (['uml.dirassoc', 'uml.aggr', 'uml.comp'].includes(e.type)) { const many = /\*|n|\.\.[2-9]|\.\.\*/i.test(e.tl || ''); A.assoc.push({ name: (e.text || B.name).replace(/\W/g, '') , type: B.name, many }); }
   }
   for (const c of cls) if (c.kind === 'enum') { c.attrs = []; }
-  return cls;
+  // najpierw klasy bazowe i interfejsy (ważne w Pythonie, C++ i PHP)
+  const out = [], seen = new Set(); const visit = c => { if (seen.has(c.name)) return; seen.add(c.name); for (const b of c.ext.concat(c.impl)) { const d = cls.find(x => x.name === b); if (d) visit(d); } out.push(c); };
+  cls.forEach(visit); return out;
 }
 KD.umlClassModel = classModel;
 

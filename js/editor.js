@@ -115,9 +115,10 @@ function renderNow() {
 }
 function minimap() {
   const m = $('#mini'); if (!m) return; const pg = KD.page(); const box = m.parentElement;
-  if (!pg.nodes.length || KD.prefs.mini === false) { box.style.display = 'none'; return; } box.style.display = '';
   const b = KD.pageBounds(pg); const r = cv.getBoundingClientRect(); const v = pg.view;
   const vr = { x: -v.x / v.z, y: -v.y / v.z, w: r.width / v.z, h: r.height / v.z };
+  const inside = b.x >= vr.x && b.y >= vr.y && b.x + b.w <= vr.x + vr.w && b.y + b.h <= vr.y + vr.h;
+  if (!pg.nodes.length || KD.prefs.mini === false || (inside && KD.prefs.mini !== true)) { box.style.display = 'none'; return; } box.style.display = '';
   const x1 = Math.min(b.x, vr.x), y1 = Math.min(b.y, vr.y), x2 = Math.max(b.x + b.w, vr.x + vr.w), y2 = Math.max(b.y + b.h, vr.y + vr.h);
   const W = 160, H = 100, sc = Math.min(W / (x2 - x1), H / (y2 - y1));
   m.dataset.t = JSON.stringify({ x1, y1, sc });
@@ -271,6 +272,7 @@ function down(ev) {
     if (k === 'cn') { const n = KD.node(id); const sp = KD.sidePoint(n, a); ED.drag = { k: 'conn', n, side: a, from: sp, to: p, p0: p, target: null, moved: false }; capture(ev); KD.render(); return; }
     if (k === 'ep') { const e = KD.edge(id); const r = KD.route(e, pg, KD.edgeCache(pg)); const fixed = a === 's' ? r.pts[r.pts.length - 1] : r.pts[0]; ED.drag = { k: 'ep', e, end: a, from: fixed, to: p, target: null }; capture(ev); return; }
   }
+  const tog = ev.target.closest('.kd-tog'); if (tog && !alt) { const n = KD.node(tog.dataset.tog); if (n) KD.change(() => { n.d.open = n.d.open === false; }, { keepSide: true }); return; }
   const nEl = ev.target.closest('.kd-n'), eEl = ev.target.closest('.kd-e');
   if (nEl && !(alt && false)) {
     let n = KD.node(nEl.dataset.id); if (!n) return;
@@ -432,7 +434,7 @@ function key(ev) {
   if (c && k === 's') { ev.preventDefault(); KD.app.save(ev.shiftKey); return; }
   if (c && k === 'o') { ev.preventDefault(); KD.app.open(); return; }
   if (c && k === 'e') { ev.preventDefault(); KD.ui.exportDlg(); return; }
-  if (c && k === 'p') { ev.preventDefault(); KD.io.print(); return; }
+  if (c && k === 'p') { ev.preventDefault(); KD.ui.printDlg(); return; }
   if (typing) return;
   if (c && k === 'z' && !ev.shiftKey) { ev.preventDefault(); KD.ui.undo(); return; }
   if ((c && k === 'y') || (c && k === 'z' && ev.shiftKey)) { ev.preventDefault(); KD.ui.redo(); return; }

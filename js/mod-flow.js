@@ -88,7 +88,7 @@ function structure(pg) {
   const headers = new Set(G.edges.filter(e => back.has(e.id)).map(e => e.t.n));
   const reach = (from, target, stop) => { const seen = new Set(); const st = [from]; while (st.length) { const id = st.pop(); if (id === target) return true; if (seen.has(id) || (stop && stop.has(id))) continue; seen.add(id); G.next(id).forEach(e => st.push(e.t.n)); } return false; };
   const dists = (from, stop) => { const d = {}; const q = [[from, 0]]; while (q.length) { const [id, k] = q.shift(); if (id == null || d[id] !== undefined) continue; d[id] = k; if (stop.has(id)) continue; for (const e of G.next(id)) if (!back.has(e.id)) q.push([e.t.n, k + 1]); } return d; };
-  const emitted = new Set(); let guard = 0;
+  const emitted = new Set(), inDo = new Set(); let guard = 0;
   const cond = (n, neg) => ({ n, neg });
   function seq(id, stop) {
     const out = [];
@@ -97,7 +97,7 @@ function structure(pg) {
       const n = G.byId(id); if (!n) break;
       if (emitted.has(id) && !headers.has(id)) { out.push({ k: 'goto', n }); break; }
       if (n.type === 'flow.term') { if (n !== G.start) out.push({ k: 'end', n }); emitted.add(id); if (n === G.start) { id = (G.next(id)[0] || {}).t && G.next(id)[0].t.n; continue; } break; }
-      if (headers.has(id) && !emitted.has(id)) {
+      if (headers.has(id) && !emitted.has(id) && !inDo.has(id)) {
         emitted.add(id);
         if (n.type === 'flow.dec') { // while
           const b = G.branches(id); const yLoop = b.y && reach(b.y, id, stop), nLoop = b.n && reach(b.n, id, stop);
@@ -108,7 +108,7 @@ function structure(pg) {
         // do-while: znajdź decyzję zawracającą do nagłówka
         const loopDec = G.nodes.find(d => d.type === 'flow.dec' && G.next(d.id).some(e => e.t.n === id && back.has(e.id)));
         if (loopDec) {
-          emitted.delete(id);
+          emitted.delete(id); inDo.add(id);
           const body = seqHeaderBody(id, loopDec.id, stop);
           const b = G.branches(loopDec.id); const backYes = b.y === id;
           out.push({ k: 'dowhile', c: cond(loopDec, !backYes), body });

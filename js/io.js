@@ -296,7 +296,7 @@ function toVsdx(pages) {
       const p0 = r.pts[0], p1 = r.pts[r.pts.length - 1]; const bx = X(p0.x), by = Y(p0.y), ex = X(p1.x), ey = Y(p1.y);
       const W1 = ex - bx, H1 = ey - by;
       const rows = r.pts.map((p, i) => `<Row T="${i ? 'LineTo' : 'MoveTo'}" IX="${i + 1}"><Cell N="X" V="${f(X(p.x) - bx)}"/><Cell N="Y" V="${f(Y(p.y) - by)}"/></Row>`).join('');
-      shapes.push(`<Shape ID="${id}" NameU="Connector.${id}" Name="Connector.${id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0"><Cell N="PinX" V="${f(bx + W1 / 2)}"/><Cell N="PinY" V="${f(by + H1 / 2)}"/><Cell N="Width" V="${f(W1)}"/><Cell N="Height" V="${f(H1)}"/><Cell N="LocPinX" V="${f(W1 / 2)}" F="Width*0.5"/><Cell N="LocPinY" V="${f(H1 / 2)}" F="Height*0.5"/><Cell N="BeginX" V="${f(bx)}"/><Cell N="BeginY" V="${f(by)}"/><Cell N="EndX" V="${f(ex)}"/><Cell N="EndY" V="${f(ey)}"/><Cell N="ObjType" V="2"/><Cell N="LineColor" V="${/^#/.test(st.stroke) ? st.stroke.toUpperCase() : '#475569'}"/><Cell N="LineWeight" V="0.01388888888888889"/>${st.dash || (KD.ET[e.type] || {}).dash ? '<Cell N="LinePattern" V="2"/>' : ''}<Cell N="BeginArrow" V="${arrow(s)}"/><Cell N="EndArrow" V="${arrow(en)}"/><Cell N="EndArrowSize" V="2"/><Cell N="BeginArrowSize" V="2"/><Cell N="NoFill" V="1"/><Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>${rows}</Section>${e.text ? `<Text>${xesc(e.text)}</Text>` : ''}</Shape>`);
+      shapes.push(`<Shape ID="${id}" NameU="Connector.${id}" Name="Connector.${id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0"><Cell N="PinX" V="${f(bx + W1 / 2)}"/><Cell N="PinY" V="${f(by + H1 / 2)}"/><Cell N="Width" V="${f(W1)}"/><Cell N="Height" V="${f(H1)}"/><Cell N="LocPinX" V="${f(W1 / 2)}" F="Width*0.5"/><Cell N="LocPinY" V="${f(H1 / 2)}" F="Height*0.5"/><Cell N="BeginX" V="${f(bx)}"/><Cell N="BeginY" V="${f(by)}"/><Cell N="EndX" V="${f(ex)}"/><Cell N="EndY" V="${f(ey)}"/><Cell N="ObjType" V="2"/><Cell N="LineColor" V="${/^#/.test(st.stroke) ? st.stroke.toUpperCase() : '#475569'}"/><Cell N="LineWeight" V="0.01388888888888889"/>${st.dash || (KD.ET[e.type] || {}).dash ? '<Cell N="LinePattern" V="2"/>' : ''}<Cell N="TxtPinX" V="${f(W1 / 2)}" F="Width*0.5"/><Cell N="TxtPinY" V="${f(H1 / 2)}" F="Height*0.5"/><Cell N="TxtWidth" V="1.4"/><Cell N="TxtHeight" V="0.25"/><Cell N="TxtLocPinX" V="0.7" F="TxtWidth*0.5"/><Cell N="TxtLocPinY" V="0.125" F="TxtHeight*0.5"/><Cell N="TxtAngle" V="0" F="-Angle"/><Cell N="BeginArrow" V="${arrow(s)}"/><Cell N="EndArrow" V="${arrow(en)}"/><Cell N="EndArrowSize" V="2"/><Cell N="BeginArrowSize" V="2"/><Cell N="NoFill" V="1"/><Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>${rows}</Section>${e.text ? `<Text>${xesc(e.text)}</Text>` : ''}</Shape>`);
       connects.push(`<Connect FromSheet="${id}" FromCell="BeginX" FromPart="9" ToSheet="${ids[e.s.n]}" ToCell="PinX" ToPart="3"/><Connect FromSheet="${id}" FromCell="EndX" FromPart="12" ToSheet="${ids[e.t.n]}" ToCell="PinX" ToPart="3"/>`);
     }
     return { xml: `<?xml version="1.0" encoding="utf-8" standalone="yes"?><PageContents xmlns="${VNS}" xmlns:r="${RNS}" xml:space="preserve"><Shapes>${shapes.join('')}</Shapes>${connects.length ? `<Connects>${connects.join('')}</Connects>` : ''}</PageContents>`, W, H };
@@ -419,7 +419,7 @@ IO.accept = '.kapidiagram,.KapiDiagram,.json,.drawio,.xml,.vsdx,.mmd,.mermaid,.m
 IO.openFile = async (file, at) => {
   const name = file.name || ''; const ext = (/\.[^.]+$/.exec(name) || [''])[0].toLowerCase();
   try {
-    if (/^\.(png|jpe?g|gif|webp|svg|bmp)$/.test(ext)) { IO.insertImage(await KD.readFileAs(file, 'url'), at); return; }
+    if (/^\.(png|jpe?g|gif|webp|svg|bmp)$/.test(ext)) { const mime = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' }[ext]; const f2 = file.type ? file : new File([file], name, { type: mime }); IO.insertImage(await KD.readFileAs(f2, 'url'), at); return; }
     if (ext === '.vsdx') { IO.addPages(await parseVsdx(await KD.readFileAs(file, 'buf')), name); return; }
     const text = await KD.readFileAs(file, 'text');
     if (ext === '.kapidiagram' || (ext === '.json' && /"format"\s*:\s*"KapiDiagram"/.test(text))) { KD.app.loadProject(JSON.parse(text), name); return; }
@@ -474,11 +474,18 @@ IO.insertImage = (url, at) => {
 };
 
 /* ============ druk i schowek ============ */
-IO.print = (all) => {
-  const pages = all ? KD.P.pages : [KD.page()];
+IO.print = (o = {}) => {
+  if (typeof o === 'boolean') o = { all: o };
+  const pages = o.all ? KD.P.pages : [KD.page()];
+  const paper = { a4: [210, 297], a3: [297, 420], letter: [216, 279] }[o.paper || 'a4'] || [210, 297];
+  const items = pages.map(pg => { const svg = KD.pageSVG(pg, { bg: '#ffffff' }); const m = /width="([\d.]+)" height="([\d.]+)"/.exec(svg); return { pg, svg, w: +m[1], h: +m[2] }; });
+  const land = o.orient === 'landscape' || (o.orient !== 'portrait' && items.some(i => i.w > i.h * 1.1));
+  const [PW, PH] = land ? [paper[1], paper[0]] : paper; const head = o.title === false ? 0 : 12;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
-  const d = f.contentDocument; d.open(); d.write(`<!DOCTYPE html><html><head><title>${esc(KD.P.title)}</title><style>@page{margin:12mm}body{margin:0;font-family:Arial}section{page-break-after:always;display:flex;flex-direction:column;align-items:center}section:last-child{page-break-after:auto}h2{font-size:14pt;margin:0 0 6mm;color:#312e81;align-self:flex-start}svg{max-width:100%;max-height:245mm;height:auto;width:auto}footer{font-size:8pt;color:#94a3b8;margin-top:4mm}</style></head><body>${pages.map(pg => `<section><h2>${esc(KD.P.title)}${pages.length > 1 ? ' – ' + esc(pg.name) : ''}</h2>${KD.pageSVG(pg, { bg: '#ffffff' })}<footer>KapiDiagram · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`); d.close();
-  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 2000); }, 300);
+  const d = f.contentDocument; d.open();
+  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KD.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}h2{font-size:13pt;margin:0 0 3mm;color:#312e81;height:${head ? 9 : 0}mm;overflow:hidden}.d{flex:1;display:flex;align-items:${o.fit === false ? 'flex-start' : 'center'};justify-content:center;min-height:0}.d svg{${o.fit === false ? '' : 'max-width:100%;max-height:100%;width:auto;height:auto'}}footer{font-size:7.5pt;color:#94a3b8;text-align:right;height:4mm}</style></head><body>${items.map(i => `<section>${head ? `<h2>${esc(KD.P.title)}${pages.length > 1 ? ' – ' + esc(i.pg.name) : ''}</h2>` : ''}<div class="d">${i.svg}</div><footer>KapiDiagram · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
+  d.close();
+  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); }, 350);
 };
 IO.copyImage = async () => {
   try { const c = await pageCanvas(KD.page(), { scale: 2 }); const blob = await canvasBlob(c, 'image/png'); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); KD.ui.toast('📋 ' + t('Obraz skopiowany do schowka', 'Image copied to clipboard')); }
