@@ -131,12 +131,15 @@ function orthCandidates(pa, sa, pb, sb, A, B) {
     [{ x: R, y: a1.y }, { x: R, y: b1.y }], [{ x: Lx, y: a1.y }, { x: Lx, y: b1.y }],
     [{ x: a1.x, y: Bm }, { x: b1.x, y: Bm }], [{ x: a1.x, y: Tp }, { x: b1.x, y: Tp }],
   ];
-  return mids.map(m => {
+  const out = [];
+  // elementy na wprost siebie: prosta linia albo jedno „przejście” w połowie odległości (także przy małym odstępie)
+  if (OPP[sa] === sb) { const v = sa === 't' || sa === 'b'; const dir = v ? Math.sign(pb.y - pa.y) : Math.sign(pb.x - pa.x); if (dir === (v ? na[1] : na[0])) { if (v ? Math.abs(pa.x - pb.x) < 0.5 : Math.abs(pa.y - pb.y) < 0.5) out.push([pa, pb]); else { const m = v ? (pa.y + pb.y) / 2 : (pa.x + pb.x) / 2; out.push(simplify(v ? [pa, { x: pa.x, y: m }, { x: pb.x, y: m }, pb] : [pa, { x: m, y: pa.y }, { x: m, y: pb.y }, pb])); } } }
+  return out.concat(mids.map(m => {
     // każdy odcinek środkowy musi być pionowy lub poziomy – dokładamy punkty łączące
     const pts = [pa, a1]; let cur = a1;
     for (const q of m.concat([b1])) { if (Math.abs(cur.x - q.x) > 0.5 && Math.abs(cur.y - q.y) > 0.5) pts.push({ x: q.x, y: cur.y }); pts.push(q); cur = q; }
     pts.push(pb); return simplify(pts);
-  });
+  }));
 }
 function scoreRoute(pts, A, B, obstacles) {
   let s = 0, bends = pts.length - 2;
@@ -157,6 +160,8 @@ function facing(A, B) {
   return Math.abs(dx) > Math.abs(dy) ? [h, v, dx >= 0 ? 'l' : 'r', dy >= 0 ? 't' : 'b'] : [v, h, dy >= 0 ? 't' : 'b', dx >= 0 ? 'l' : 'r'];
 }
 const OPP = { t: 'b', b: 't', l: 'r', r: 'l' };
+/** kształty o prostych bokach – na nich można rozsuwać końce połączeń */
+const boxy = n => { const S = KD.SH[n.type] || {}; const g = S.anchorGeo || S.geo || 'rect'; return !S.port && ['rect', 'round', 'folder', 'note', 'doc', 'frame', 'cyl', 'stadium', 'cube'].includes(g); };
 /** trasa połączenia: tablica punktów */
 function route(e, pg, cache) {
   const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg); if (!A || !B) return null;
@@ -185,21 +190,40 @@ function route(e, pg, cache) {
   }
   // ortogonalne
   let sides = [];
-  const fa = e.s.p ? [sideOfPort(e.s.p)] : facing(A, B).slice(0, 3), fb = e.t.p ? [sideOfPort(e.t.p)] : facing(B, A).slice(0, 3);
+  const slot = cache && cache.slot && cache.slot[e.id];
+  const fa = e.s.p ? [sideOfPort(e.s.p)] : slot ? [slot.sa] : facing(A, B).slice(0, 3), fb = e.t.p ? [sideOfPort(e.t.p)] : slot ? [slot.sb] : facing(B, A).slice(0, 3);
   for (const sa of fa) for (const sb of fb) sides.push([sa, sb]);
   const obstacles = pg.nodes.filter(n => n !== A && n !== B && !(KD.SH[n.type] || {}).container && n.w * n.h < 400000).slice(0, 80);
   let best = null, bestS = Infinity;
   for (const [sa, sb] of sides) {
-    const fra = e.s.p ? (sa === 't' || sa === 'b' ? e.s.p[0] : e.s.p[1]) : 0.5 + (off / ((sa === 't' || sa === 'b') ? A.w : A.h));
-    const frb = e.t.p ? (sb === 't' || sb === 'b' ? e.t.p[0] : e.t.p[1]) : 0.5 + (off / ((sb === 't' || sb === 'b') ? B.w : B.h));
-    const pa = sidePoint(A, sa, clamp(fra, 0.1, 0.9)), pb = sidePoint(B, sb, clamp(frb, 0.1, 0.9));
-    for (const c of orthCandidates(pa, sa, pb, sb, A, B)) {
+    const fra = e.s.p ? (sa === 't' || sa === 'b' ? e.s.p[0] : e.s.p[1]) : slot ? slot.fa : 0.5 + (off / ((sa === 't' || sa === 'b') ? A.w : A.h));
+    const frb = e.t.p ? (sb === 't' || sb === 'b' ? e.t.p[0] : e.t.p[1]) : slot ? slot.fb : 0.5 + (off / ((sb === 't' || sb === 'b') ? B.w : B.h));
+    let pa = sidePoint(A, sa, clamp(fra, 0.1, 0.9)), pb = sidePoint(B, sb, clamp(frb, 0.1, 0.9));
+    // prawie na wprost – wyrównaj końce, żeby linia była prosta (bez drobnego schodka)
+    if (!e.mid && OPP[sa] === sb) {
+      const vert = sa === 't' || sa === 'b'; const k = vert ? 'x' : 'y'; const d = pb[k] - pa[k];
+      if (Math.abs(d) > 0.5 && Math.abs(d) < 16) {
+        const inA = v => (vert ? v > A.x + 6 && v < A.x + A.w - 6 : v > A.y + 6 && v < A.y + A.h - 6), inB = v => (vert ? v > B.x + 6 && v < B.x + B.w - 6 : v > B.y + 6 && v < B.y + B.h - 6);
+        if (!e.s.p && inA(pb[k]) && boxy(A)) pa = { ...pa, [k]: pb[k] }; else if (!e.t.p && inB(pa[k]) && boxy(B)) pb = { ...pb, [k]: pa[k] };
+      }
+    }
+    const cands = e.mid ? [midCandidate(pa, sa, pb, sb, e.mid)] : orthCandidates(pa, sa, pb, sb, A, B);
+    for (const c of cands) {
       let s = scoreRoute(c, A, B, obstacles);
       if (!e.s.p && fa.indexOf(sa) > 0) s += 40 * fa.indexOf(sa); if (!e.t.p && fb.indexOf(sb) > 0) s += 40 * fb.indexOf(sb);
-      if (s < bestS) { bestS = s; best = c; }
+      if (s < bestS) { bestS = s; best = c; best.sa = sa; best.sb = sb; }
     }
   }
-  return { pts: dejog(best), mode: 'orth' };
+  return { pts: e.mid ? best : dejog(best), mode: 'orth', sa: best.sa, sb: best.sb };
+}
+/** trasa z ręcznie przesuniętym odcinkiem: mid = { ax: 'x' | 'y', v } – pionowy odcinek na x = v albo poziomy na y = v */
+function midCandidate(pa, sa, pb, sb, mid) {
+  const na = SIDES[sa], nb = SIDES[sb];
+  const a1 = { x: pa.x + na[0] * STUB, y: pa.y + na[1] * STUB }, b1 = { x: pb.x + nb[0] * STUB, y: pb.y + nb[1] * STUB };
+  const m = mid.ax === 'y' ? [{ x: a1.x, y: mid.v }, { x: b1.x, y: mid.v }] : [{ x: mid.v, y: a1.y }, { x: mid.v, y: b1.y }];
+  const pts = [pa, a1]; let cur = a1;
+  for (const q of m.concat([b1])) { if (Math.abs(cur.x - q.x) > 0.5 && Math.abs(cur.y - q.y) > 0.5) pts.push({ x: q.x, y: cur.y }); pts.push(q); cur = q; }
+  pts.push(pb); const o = simplify(pts); o.sa = sa; o.sb = sb; return o;
 }
 /** usuwa drobne „schodki” (< 4 px) przesuwając dalszą część trasy */
 function dejog(p) {
@@ -213,11 +237,35 @@ function dejog(p) {
 function closestSide(n, p) { const d = { l: Math.abs(p.x - n.x), r: Math.abs(p.x - n.x - n.w), t: Math.abs(p.y - n.y), b: Math.abs(p.y - n.y - n.h) }; return Object.keys(d).sort((a, b) => d[a] - d[b])[0]; }
 KD.route = route;
 /** przesunięcia równoległych połączeń między tą samą parą */
+let _ecSig = '', _ecVal = null, _ecPg = null;
 function edgeCache(pg) {
+  const sig = pg.nodes.map(n => n.id + ',' + n.x + ',' + n.y + ',' + n.w + ',' + n.h + ',' + n.type).join(';') + '|' + pg.edges.map(e => e.id + e.s.n + e.t.n + JSON.stringify(e.s.p || '') + JSON.stringify(e.t.p || '') + JSON.stringify(e.mid || '') + e.type + JSON.stringify(e.st || '')).join(';') + '|' + pg.module;
+  if (pg === _ecPg && sig === _ecSig) return _ecVal;
   const groups = {}; const off = {};
   for (const e of pg.edges) { const k = [e.s.n, e.t.n].sort().join('|'); (groups[k] = groups[k] || []).push(e); }
   for (const g of Object.values(groups)) { if (g.length < 2) continue; g.forEach((e, i) => { off[e.id] = (i - (g.length - 1) / 2) * 18 * (e.s.n < e.t.n ? 1 : -1); }); }
-  return { off };
+  // rozkład końców: połączenia na tym samym boku elementu nie mogą trafiać w ten sam punkt
+  const slot = {}; const ends = {};
+  for (const e of pg.edges) {
+    if (e.s.n === e.t.n) continue; const r = route(e, pg, { off }); if (!r || r.mode !== 'orth' || !r.sa) continue;
+    const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg);
+    if (!e.s.p && boxy(A)) (ends[e.s.n + ':' + r.sa] = ends[e.s.n + ':' + r.sa] || []).push({ e, end: 's', side: r.sa, other: KD.center(B), n: A });
+    if (!e.t.p && boxy(B)) (ends[e.t.n + ':' + r.sb] = ends[e.t.n + ':' + r.sb] || []).push({ e, end: 't', side: r.sb, other: KD.center(A), n: B });
+    slot[e.id] = { sa: r.sa, sb: r.sb, fa: 0.5, fb: 0.5 };
+  }
+  for (const L of Object.values(ends)) {
+    if (L.length < 2) continue; const v = L[0].side === 't' || L[0].side === 'b'; const n = L[0].n; const k = L.length;
+    const lo = (v ? n.x : n.y) + 12, hi = (v ? n.x + n.w : n.y + n.h) - 12, size = v ? n.w : n.h;
+    // pozycja „na wprost” drugiego końca, potem rozsunięcie na co najmniej 18 px
+    const want = it => Math.max(lo, Math.min(hi, v ? it.other.x : it.other.y));
+    L.sort((a, b) => want(a) - want(b) || (v ? a.other.x - b.other.x : a.other.y - b.other.y) || (a.e.id < b.e.id ? -1 : 1));
+    const gap = Math.min(18, (hi - lo) / (k - 1)); const xs = L.map(want);
+    for (let i = 1; i < k; i++) xs[i] = Math.max(xs[i], xs[i - 1] + gap);
+    xs[k - 1] = Math.min(xs[k - 1], hi); for (let i = k - 2; i >= 0; i--) xs[i] = Math.min(xs[i], xs[i + 1] - gap);
+    L.forEach((it, i) => { const c = Math.max(lo, xs[i]); slot[it.e.id][it.end === 's' ? 'fa' : 'fb'] = (c - (v ? n.x : n.y)) / size; });
+  }
+  _ecPg = pg; _ecSig = sig; _ecVal = { off, slot };
+  return _ecVal;
 }
 KD.edgeCache = edgeCache;
 

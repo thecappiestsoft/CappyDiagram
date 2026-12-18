@@ -53,6 +53,7 @@ function overlay() {
     s += `<path d="${KD.pathD(r)}" class="ov-esel" style="stroke-width:${6 / z}px"/>`;
     if (!alt) {
       const a = r.pts[0], b = r.pts[r.pts.length - 1];
+      if (r.mode === 'orth' && ED.selEdges().length === 1) for (let i = 0; i < r.pts.length - 1; i++) { const p1 = r.pts[i], p2 = r.pts[i + 1]; const L = Math.abs(p1.x - p2.x) + Math.abs(p1.y - p2.y); if (L < 24 / z) continue; const hz = Math.abs(p1.y - p2.y) < 0.5; const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2; const w = (hz ? 18 : 8) / z, h = (hz ? 8 : 18) / z; s += `<rect x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}" rx="${4 / z}" class="ov-seg" data-h="sg:${i}:${e.id}" style="stroke-width:${1.2 / z}px;cursor:${hz ? 'ns-resize' : 'ew-resize'}"><title>${KD.t('Przeciągnij, aby przesunąć odcinek. Dwuklik – trasa automatyczna.', 'Drag to move the segment. Double-click – automatic route.')}</title></rect>`; }
       s += `<circle cx="${a.x}" cy="${a.y}" r="${6 / z}" class="ov-ep" data-h="ep:s:${e.id}"/><circle cx="${b.x}" cy="${b.y}" r="${6 / z}" class="ov-ep" data-h="ep:t:${e.id}"/>`;
     }
   }
@@ -270,6 +271,7 @@ function down(ev) {
     const [k, a, id] = h.dataset.h.split(':');
     if (k === 'rs') { const n = KD.node(id); ED.drag = { k: 'rs', dir: a, n, o: { x: n.x, y: n.y, w: n.w, h: n.h }, p0: p, pushed: false }; capture(ev); return; }
     if (k === 'cn') { const n = KD.node(id); const sp = KD.sidePoint(n, a); ED.drag = { k: 'conn', n, side: a, from: sp, to: p, p0: p, target: null, moved: false }; capture(ev); KD.render(); return; }
+    if (k === 'sg') { const e = KD.edge(id); const r = KD.route(e, pg, KD.edgeCache(pg)); if (r) { const p1 = r.pts[+a], p2 = r.pts[+a + 1]; const hz = Math.abs(p1.y - p2.y) < 0.5; if (ev.detail === 2) { KD.change(() => { delete e.mid; }); return; } ED.drag = { k: 'seg', e, ax: hz ? 'y' : 'x', v0: hz ? p1.y : p1.x, p0: p, pushed: false }; capture(ev); return; } }
     if (k === 'ep') { const e = KD.edge(id); const r = KD.route(e, pg, KD.edgeCache(pg)); const fixed = a === 's' ? r.pts[r.pts.length - 1] : r.pts[0]; ED.drag = { k: 'ep', e, end: a, from: fixed, to: p, target: null }; capture(ev); return; }
   }
   const tog = ev.target.closest('.kd-tog'); if (tog && !alt) { const n = KD.node(tog.dataset.tog); if (n) KD.change(() => { n.d.open = n.d.open === false; }, { keepSide: true }); return; }
@@ -291,7 +293,8 @@ function down(ev) {
     const e = KD.edge(eEl.dataset.id); if (!e) return;
     if (ev.shiftKey || ev.ctrlKey) { if (ED.sel.has(e.id)) ED.sel.delete(e.id); else ED.sel.add(e.id); } else { ED.sel.clear(); ED.sel.add(e.id); }
     KD.ui.renderSide(); KD.render();
-    if (KD.mod(pg).edgeDrag && !alt) { ED.drag = { k: 'edge', e, p0: p, last: p, pushed: false }; capture(ev); }
+    if (KD.mod(pg).edgeDrag && !alt) { ED.drag = { k: 'edge', e, p0: p, last: p, pushed: false }; capture(ev); return; }
+    if (!alt) { const r = KD.route(e, pg, KD.edgeCache(pg)); if (r && r.mode === 'orth' && r.pts.length > 1) { let bi = -1, bd = Infinity; for (let i = 0; i < r.pts.length - 1; i++) { const d = KD.segDist(p, r.pts[i], r.pts[i + 1]); if (d < bd) { bd = d; bi = i; } } if (bi >= 0 && bd < 10 / V().z) { const p1 = r.pts[bi], p2 = r.pts[bi + 1]; const hz = Math.abs(p1.y - p2.y) < 0.5; ED.drag = { k: 'seg', e, ax: hz ? 'y' : 'x', v0: hz ? p1.y : p1.x, p0: p, pushed: false }; capture(ev); } } }
     return;
   }
   startRubber(ev, p);
@@ -349,12 +352,13 @@ function move(ev) {
     overlay(); return;
   }
   if (d.k === 'rubber') { const a = d.p0; d.rect = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) }; overlay(); return; }
+  if (d.k === 'seg') { const dv = d.ax === 'y' ? p.y - d.p0.y : p.x - d.p0.x; if (!d.pushed && Math.abs(dv) < 4 / z) return; if (!d.pushed) { KD.pushHist(); d.pushed = true; } let v = ev.altKey ? Math.round(d.v0 + dv) : snapV(d.v0 + dv); d.e.mid = { ax: d.ax, v }; KD.render(); return; }
   if (d.k === 'edge') { const dy = p.y - d.last.y; if (Math.abs(p.y - d.p0.y) < 3 / z && !d.pushed) return; if (!d.pushed) { KD.pushHist(); d.pushed = true; } if (KD.mod(pg).edgeDrag(d.e, dy)) { d.last = p; KD.render(); } }
 }
 function up(ev) {
   const d = ED.drag; ED.drag = null; ED.guides = []; stage.classList.remove('panning'); const pg = KD.page();
   if (!d) return;
-  if (d.k === 'move' || d.k === 'rs' || d.k === 'edge') { if (d.pushed) { KD.autosize(); KD.dirty(); KD.ui.renderSide(); } KD.render(); return; }
+  if (d.k === 'move' || d.k === 'rs' || d.k === 'edge' || d.k === 'seg') { if (d.pushed) { KD.autosize(); KD.dirty(); KD.ui.renderSide(); } KD.render(); return; }
   if (d.k === 'pan') { KD.app.saveView(); return; }
   if (d.k === 'rubber') {
     const r = d.rect; if (r.w > 3 || r.h > 3) { for (const n of pg.nodes) if (n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h) ED.sel.add(n.id); for (const e of pg.edges) if (ED.sel.has(e.s.n) && ED.sel.has(e.t.n)) ED.sel.add(e.id); }

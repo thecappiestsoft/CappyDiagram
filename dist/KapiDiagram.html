@@ -254,6 +254,7 @@ body.embed .tb-menus [data-menu="help"], body.embed #newBtn { display: none; }
 @media (max-width: 760px) { .main { grid-template-columns: 0 1fr 0; } .pal, .side { display: none; } .brand .bn, .title-in, #impBtn { display: none; } .minimap { display: none !important; } .exp { grid-template-columns: 1fr; } .st-recent { grid-template-columns: 1fr; } }
 @media print { body { overflow: visible; } }
 .exp.pr { grid-template-columns: 1fr 300px; } .exp.pr .exp-prev .thumb svg { max-height: 380px; }
+.ov-seg { fill: #fff; stroke: #4f46e5; vector-effect: non-scaling-stroke; } .ov-seg:hover { fill: #4f46e5; }
 
 </style>
 </head>
@@ -704,12 +705,15 @@ function orthCandidates(pa, sa, pb, sb, A, B) {
     [{ x: R, y: a1.y }, { x: R, y: b1.y }], [{ x: Lx, y: a1.y }, { x: Lx, y: b1.y }],
     [{ x: a1.x, y: Bm }, { x: b1.x, y: Bm }], [{ x: a1.x, y: Tp }, { x: b1.x, y: Tp }],
   ];
-  return mids.map(m => {
+  const out = [];
+  // elementy na wprost siebie: prosta linia albo jedno „przejście” w połowie odległości (także przy małym odstępie)
+  if (OPP[sa] === sb) { const v = sa === 't' || sa === 'b'; const dir = v ? Math.sign(pb.y - pa.y) : Math.sign(pb.x - pa.x); if (dir === (v ? na[1] : na[0])) { if (v ? Math.abs(pa.x - pb.x) < 0.5 : Math.abs(pa.y - pb.y) < 0.5) out.push([pa, pb]); else { const m = v ? (pa.y + pb.y) / 2 : (pa.x + pb.x) / 2; out.push(simplify(v ? [pa, { x: pa.x, y: m }, { x: pb.x, y: m }, pb] : [pa, { x: m, y: pa.y }, { x: m, y: pb.y }, pb])); } } }
+  return out.concat(mids.map(m => {
     // każdy odcinek środkowy musi być pionowy lub poziomy – dokładamy punkty łączące
     const pts = [pa, a1]; let cur = a1;
     for (const q of m.concat([b1])) { if (Math.abs(cur.x - q.x) > 0.5 && Math.abs(cur.y - q.y) > 0.5) pts.push({ x: q.x, y: cur.y }); pts.push(q); cur = q; }
     pts.push(pb); return simplify(pts);
-  });
+  }));
 }
 function scoreRoute(pts, A, B, obstacles) {
   let s = 0, bends = pts.length - 2;
@@ -730,6 +734,8 @@ function facing(A, B) {
   return Math.abs(dx) > Math.abs(dy) ? [h, v, dx >= 0 ? 'l' : 'r', dy >= 0 ? 't' : 'b'] : [v, h, dy >= 0 ? 't' : 'b', dx >= 0 ? 'l' : 'r'];
 }
 const OPP = { t: 'b', b: 't', l: 'r', r: 'l' };
+/** kształty o prostych bokach – na nich można rozsuwać końce połączeń */
+const boxy = n => { const S = KD.SH[n.type] || {}; const g = S.anchorGeo || S.geo || 'rect'; return !S.port && ['rect', 'round', 'folder', 'note', 'doc', 'frame', 'cyl', 'stadium', 'cube'].includes(g); };
 /** trasa połączenia: tablica punktów */
 function route(e, pg, cache) {
   const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg); if (!A || !B) return null;
@@ -758,21 +764,40 @@ function route(e, pg, cache) {
   }
   // ortogonalne
   let sides = [];
-  const fa = e.s.p ? [sideOfPort(e.s.p)] : facing(A, B).slice(0, 3), fb = e.t.p ? [sideOfPort(e.t.p)] : facing(B, A).slice(0, 3);
+  const slot = cache && cache.slot && cache.slot[e.id];
+  const fa = e.s.p ? [sideOfPort(e.s.p)] : slot ? [slot.sa] : facing(A, B).slice(0, 3), fb = e.t.p ? [sideOfPort(e.t.p)] : slot ? [slot.sb] : facing(B, A).slice(0, 3);
   for (const sa of fa) for (const sb of fb) sides.push([sa, sb]);
   const obstacles = pg.nodes.filter(n => n !== A && n !== B && !(KD.SH[n.type] || {}).container && n.w * n.h < 400000).slice(0, 80);
   let best = null, bestS = Infinity;
   for (const [sa, sb] of sides) {
-    const fra = e.s.p ? (sa === 't' || sa === 'b' ? e.s.p[0] : e.s.p[1]) : 0.5 + (off / ((sa === 't' || sa === 'b') ? A.w : A.h));
-    const frb = e.t.p ? (sb === 't' || sb === 'b' ? e.t.p[0] : e.t.p[1]) : 0.5 + (off / ((sb === 't' || sb === 'b') ? B.w : B.h));
-    const pa = sidePoint(A, sa, clamp(fra, 0.1, 0.9)), pb = sidePoint(B, sb, clamp(frb, 0.1, 0.9));
-    for (const c of orthCandidates(pa, sa, pb, sb, A, B)) {
+    const fra = e.s.p ? (sa === 't' || sa === 'b' ? e.s.p[0] : e.s.p[1]) : slot ? slot.fa : 0.5 + (off / ((sa === 't' || sa === 'b') ? A.w : A.h));
+    const frb = e.t.p ? (sb === 't' || sb === 'b' ? e.t.p[0] : e.t.p[1]) : slot ? slot.fb : 0.5 + (off / ((sb === 't' || sb === 'b') ? B.w : B.h));
+    let pa = sidePoint(A, sa, clamp(fra, 0.1, 0.9)), pb = sidePoint(B, sb, clamp(frb, 0.1, 0.9));
+    // prawie na wprost – wyrównaj końce, żeby linia była prosta (bez drobnego schodka)
+    if (!e.mid && OPP[sa] === sb) {
+      const vert = sa === 't' || sa === 'b'; const k = vert ? 'x' : 'y'; const d = pb[k] - pa[k];
+      if (Math.abs(d) > 0.5 && Math.abs(d) < 16) {
+        const inA = v => (vert ? v > A.x + 6 && v < A.x + A.w - 6 : v > A.y + 6 && v < A.y + A.h - 6), inB = v => (vert ? v > B.x + 6 && v < B.x + B.w - 6 : v > B.y + 6 && v < B.y + B.h - 6);
+        if (!e.s.p && inA(pb[k]) && boxy(A)) pa = { ...pa, [k]: pb[k] }; else if (!e.t.p && inB(pa[k]) && boxy(B)) pb = { ...pb, [k]: pa[k] };
+      }
+    }
+    const cands = e.mid ? [midCandidate(pa, sa, pb, sb, e.mid)] : orthCandidates(pa, sa, pb, sb, A, B);
+    for (const c of cands) {
       let s = scoreRoute(c, A, B, obstacles);
       if (!e.s.p && fa.indexOf(sa) > 0) s += 40 * fa.indexOf(sa); if (!e.t.p && fb.indexOf(sb) > 0) s += 40 * fb.indexOf(sb);
-      if (s < bestS) { bestS = s; best = c; }
+      if (s < bestS) { bestS = s; best = c; best.sa = sa; best.sb = sb; }
     }
   }
-  return { pts: dejog(best), mode: 'orth' };
+  return { pts: e.mid ? best : dejog(best), mode: 'orth', sa: best.sa, sb: best.sb };
+}
+/** trasa z ręcznie przesuniętym odcinkiem: mid = { ax: 'x' | 'y', v } – pionowy odcinek na x = v albo poziomy na y = v */
+function midCandidate(pa, sa, pb, sb, mid) {
+  const na = SIDES[sa], nb = SIDES[sb];
+  const a1 = { x: pa.x + na[0] * STUB, y: pa.y + na[1] * STUB }, b1 = { x: pb.x + nb[0] * STUB, y: pb.y + nb[1] * STUB };
+  const m = mid.ax === 'y' ? [{ x: a1.x, y: mid.v }, { x: b1.x, y: mid.v }] : [{ x: mid.v, y: a1.y }, { x: mid.v, y: b1.y }];
+  const pts = [pa, a1]; let cur = a1;
+  for (const q of m.concat([b1])) { if (Math.abs(cur.x - q.x) > 0.5 && Math.abs(cur.y - q.y) > 0.5) pts.push({ x: q.x, y: cur.y }); pts.push(q); cur = q; }
+  pts.push(pb); const o = simplify(pts); o.sa = sa; o.sb = sb; return o;
 }
 /** usuwa drobne „schodki” (< 4 px) przesuwając dalszą część trasy */
 function dejog(p) {
@@ -786,11 +811,35 @@ function dejog(p) {
 function closestSide(n, p) { const d = { l: Math.abs(p.x - n.x), r: Math.abs(p.x - n.x - n.w), t: Math.abs(p.y - n.y), b: Math.abs(p.y - n.y - n.h) }; return Object.keys(d).sort((a, b) => d[a] - d[b])[0]; }
 KD.route = route;
 /** przesunięcia równoległych połączeń między tą samą parą */
+let _ecSig = '', _ecVal = null, _ecPg = null;
 function edgeCache(pg) {
+  const sig = pg.nodes.map(n => n.id + ',' + n.x + ',' + n.y + ',' + n.w + ',' + n.h + ',' + n.type).join(';') + '|' + pg.edges.map(e => e.id + e.s.n + e.t.n + JSON.stringify(e.s.p || '') + JSON.stringify(e.t.p || '') + JSON.stringify(e.mid || '') + e.type + JSON.stringify(e.st || '')).join(';') + '|' + pg.module;
+  if (pg === _ecPg && sig === _ecSig) return _ecVal;
   const groups = {}; const off = {};
   for (const e of pg.edges) { const k = [e.s.n, e.t.n].sort().join('|'); (groups[k] = groups[k] || []).push(e); }
   for (const g of Object.values(groups)) { if (g.length < 2) continue; g.forEach((e, i) => { off[e.id] = (i - (g.length - 1) / 2) * 18 * (e.s.n < e.t.n ? 1 : -1); }); }
-  return { off };
+  // rozkład końców: połączenia na tym samym boku elementu nie mogą trafiać w ten sam punkt
+  const slot = {}; const ends = {};
+  for (const e of pg.edges) {
+    if (e.s.n === e.t.n) continue; const r = route(e, pg, { off }); if (!r || r.mode !== 'orth' || !r.sa) continue;
+    const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg);
+    if (!e.s.p && boxy(A)) (ends[e.s.n + ':' + r.sa] = ends[e.s.n + ':' + r.sa] || []).push({ e, end: 's', side: r.sa, other: KD.center(B), n: A });
+    if (!e.t.p && boxy(B)) (ends[e.t.n + ':' + r.sb] = ends[e.t.n + ':' + r.sb] || []).push({ e, end: 't', side: r.sb, other: KD.center(A), n: B });
+    slot[e.id] = { sa: r.sa, sb: r.sb, fa: 0.5, fb: 0.5 };
+  }
+  for (const L of Object.values(ends)) {
+    if (L.length < 2) continue; const v = L[0].side === 't' || L[0].side === 'b'; const n = L[0].n; const k = L.length;
+    const lo = (v ? n.x : n.y) + 12, hi = (v ? n.x + n.w : n.y + n.h) - 12, size = v ? n.w : n.h;
+    // pozycja „na wprost” drugiego końca, potem rozsunięcie na co najmniej 18 px
+    const want = it => Math.max(lo, Math.min(hi, v ? it.other.x : it.other.y));
+    L.sort((a, b) => want(a) - want(b) || (v ? a.other.x - b.other.x : a.other.y - b.other.y) || (a.e.id < b.e.id ? -1 : 1));
+    const gap = Math.min(18, (hi - lo) / (k - 1)); const xs = L.map(want);
+    for (let i = 1; i < k; i++) xs[i] = Math.max(xs[i], xs[i - 1] + gap);
+    xs[k - 1] = Math.min(xs[k - 1], hi); for (let i = k - 2; i >= 0; i--) xs[i] = Math.min(xs[i], xs[i + 1] - gap);
+    L.forEach((it, i) => { const c = Math.max(lo, xs[i]); slot[it.e.id][it.end === 's' ? 'fa' : 'fb'] = (c - (v ? n.x : n.y)) / size; });
+  }
+  _ecPg = pg; _ecSig = sig; _ecVal = { off, slot };
+  return _ecVal;
 }
 KD.edgeCache = edgeCache;
 
@@ -2317,7 +2366,7 @@ const TEMPLATES = [
   } },
   { id: 'activity', name: () => t('Aktywność: zamówienie', 'Activity: order'), make() {
     const pg = KD.newPage('uml', t('Aktywność', 'Activity'));
-    const s = KD.newNode('uml.start', 165, 20), a1 = KD.newNode('uml.action', 105, 80, { text: en() ? 'Pick products' : 'Wybierz produkty' }), d = KD.newNode('uml.decision', 158, 170), a2 = KD.newNode('uml.action', 30, 250, { text: en() ? 'Pay online' : 'Zapłać online' }), a3 = KD.newNode('uml.action', 200, 250, { text: en() ? 'Cash on delivery' : 'Za pobraniem' }), m = KD.newNode('uml.decision', 158, 340), a4 = KD.newNode('uml.action', 105, 410, { text: en() ? 'Ship the order' : 'Wyślij zamówienie' }), e = KD.newNode('uml.end', 163, 500);
+    const s = KD.newNode('uml.start', 165, 20), a1 = KD.newNode('uml.action', 105, 80, { text: en() ? 'Pick products' : 'Wybierz produkty' }), d = KD.newNode('uml.decision', 158, 172), a2 = KD.newNode('uml.action', -40, 262, { text: en() ? 'Pay online' : 'Zapłać online' }), a3 = KD.newNode('uml.action', 250, 262, { text: en() ? 'Cash on delivery' : 'Za pobraniem' }), m = KD.newNode('uml.decision', 158, 366), a4 = KD.newNode('uml.action', 105, 446, { text: en() ? 'Ship the order' : 'Wyślij zamówienie' }), e = KD.newNode('uml.end', 163, 536);
     pg.nodes.push(s, a1, d, a2, a3, m, a4, e);
     const F = (a, b, tx) => pg.edges.push(KD.newEdge('uml.flow', a.id, b.id, { text: tx || '' }));
     F(s, a1); F(a1, d); F(d, a2, en() ? '[online]' : '[online]'); F(d, a3, en() ? '[cash]' : '[gotówka]'); F(a2, m); F(a3, m); F(m, a4); F(a4, e);
@@ -3118,6 +3167,7 @@ function overlay() {
     s += `<path d="${KD.pathD(r)}" class="ov-esel" style="stroke-width:${6 / z}px"/>`;
     if (!alt) {
       const a = r.pts[0], b = r.pts[r.pts.length - 1];
+      if (r.mode === 'orth' && ED.selEdges().length === 1) for (let i = 0; i < r.pts.length - 1; i++) { const p1 = r.pts[i], p2 = r.pts[i + 1]; const L = Math.abs(p1.x - p2.x) + Math.abs(p1.y - p2.y); if (L < 24 / z) continue; const hz = Math.abs(p1.y - p2.y) < 0.5; const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2; const w = (hz ? 18 : 8) / z, h = (hz ? 8 : 18) / z; s += `<rect x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}" rx="${4 / z}" class="ov-seg" data-h="sg:${i}:${e.id}" style="stroke-width:${1.2 / z}px;cursor:${hz ? 'ns-resize' : 'ew-resize'}"><title>${KD.t('Przeciągnij, aby przesunąć odcinek. Dwuklik – trasa automatyczna.', 'Drag to move the segment. Double-click – automatic route.')}</title></rect>`; }
       s += `<circle cx="${a.x}" cy="${a.y}" r="${6 / z}" class="ov-ep" data-h="ep:s:${e.id}"/><circle cx="${b.x}" cy="${b.y}" r="${6 / z}" class="ov-ep" data-h="ep:t:${e.id}"/>`;
     }
   }
@@ -3335,6 +3385,7 @@ function down(ev) {
     const [k, a, id] = h.dataset.h.split(':');
     if (k === 'rs') { const n = KD.node(id); ED.drag = { k: 'rs', dir: a, n, o: { x: n.x, y: n.y, w: n.w, h: n.h }, p0: p, pushed: false }; capture(ev); return; }
     if (k === 'cn') { const n = KD.node(id); const sp = KD.sidePoint(n, a); ED.drag = { k: 'conn', n, side: a, from: sp, to: p, p0: p, target: null, moved: false }; capture(ev); KD.render(); return; }
+    if (k === 'sg') { const e = KD.edge(id); const r = KD.route(e, pg, KD.edgeCache(pg)); if (r) { const p1 = r.pts[+a], p2 = r.pts[+a + 1]; const hz = Math.abs(p1.y - p2.y) < 0.5; if (ev.detail === 2) { KD.change(() => { delete e.mid; }); return; } ED.drag = { k: 'seg', e, ax: hz ? 'y' : 'x', v0: hz ? p1.y : p1.x, p0: p, pushed: false }; capture(ev); return; } }
     if (k === 'ep') { const e = KD.edge(id); const r = KD.route(e, pg, KD.edgeCache(pg)); const fixed = a === 's' ? r.pts[r.pts.length - 1] : r.pts[0]; ED.drag = { k: 'ep', e, end: a, from: fixed, to: p, target: null }; capture(ev); return; }
   }
   const tog = ev.target.closest('.kd-tog'); if (tog && !alt) { const n = KD.node(tog.dataset.tog); if (n) KD.change(() => { n.d.open = n.d.open === false; }, { keepSide: true }); return; }
@@ -3356,7 +3407,8 @@ function down(ev) {
     const e = KD.edge(eEl.dataset.id); if (!e) return;
     if (ev.shiftKey || ev.ctrlKey) { if (ED.sel.has(e.id)) ED.sel.delete(e.id); else ED.sel.add(e.id); } else { ED.sel.clear(); ED.sel.add(e.id); }
     KD.ui.renderSide(); KD.render();
-    if (KD.mod(pg).edgeDrag && !alt) { ED.drag = { k: 'edge', e, p0: p, last: p, pushed: false }; capture(ev); }
+    if (KD.mod(pg).edgeDrag && !alt) { ED.drag = { k: 'edge', e, p0: p, last: p, pushed: false }; capture(ev); return; }
+    if (!alt) { const r = KD.route(e, pg, KD.edgeCache(pg)); if (r && r.mode === 'orth' && r.pts.length > 1) { let bi = -1, bd = Infinity; for (let i = 0; i < r.pts.length - 1; i++) { const d = KD.segDist(p, r.pts[i], r.pts[i + 1]); if (d < bd) { bd = d; bi = i; } } if (bi >= 0 && bd < 10 / V().z) { const p1 = r.pts[bi], p2 = r.pts[bi + 1]; const hz = Math.abs(p1.y - p2.y) < 0.5; ED.drag = { k: 'seg', e, ax: hz ? 'y' : 'x', v0: hz ? p1.y : p1.x, p0: p, pushed: false }; capture(ev); } } }
     return;
   }
   startRubber(ev, p);
@@ -3414,12 +3466,13 @@ function move(ev) {
     overlay(); return;
   }
   if (d.k === 'rubber') { const a = d.p0; d.rect = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), w: Math.abs(p.x - a.x), h: Math.abs(p.y - a.y) }; overlay(); return; }
+  if (d.k === 'seg') { const dv = d.ax === 'y' ? p.y - d.p0.y : p.x - d.p0.x; if (!d.pushed && Math.abs(dv) < 4 / z) return; if (!d.pushed) { KD.pushHist(); d.pushed = true; } let v = ev.altKey ? Math.round(d.v0 + dv) : snapV(d.v0 + dv); d.e.mid = { ax: d.ax, v }; KD.render(); return; }
   if (d.k === 'edge') { const dy = p.y - d.last.y; if (Math.abs(p.y - d.p0.y) < 3 / z && !d.pushed) return; if (!d.pushed) { KD.pushHist(); d.pushed = true; } if (KD.mod(pg).edgeDrag(d.e, dy)) { d.last = p; KD.render(); } }
 }
 function up(ev) {
   const d = ED.drag; ED.drag = null; ED.guides = []; stage.classList.remove('panning'); const pg = KD.page();
   if (!d) return;
-  if (d.k === 'move' || d.k === 'rs' || d.k === 'edge') { if (d.pushed) { KD.autosize(); KD.dirty(); KD.ui.renderSide(); } KD.render(); return; }
+  if (d.k === 'move' || d.k === 'rs' || d.k === 'edge' || d.k === 'seg') { if (d.pushed) { KD.autosize(); KD.dirty(); KD.ui.renderSide(); } KD.render(); return; }
   if (d.k === 'pan') { KD.app.saveView(); return; }
   if (d.k === 'rubber') {
     const r = d.rect; if (r.w > 3 || r.h > 3) { for (const n of pg.nodes) if (n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h) ED.sel.add(n.id); for (const e of pg.edges) if (ED.sel.has(e.s.n) && ED.sel.has(e.t.n)) ED.sel.add(e.id); }
@@ -4221,8 +4274,8 @@ function edgeSec(e, pg) {
   if (e.type !== 'er.rel') s += `<label class="fld">${t('Etykieta', 'Label')}<input data-k="text" value="${esc(e.text || '')}"></label>`;
   if (ends) s += `<div class="row2"><label class="fld">${t('Początek', 'Start')}<select data-k="d.se">${KD.ENDS().map(([v, l]) => `<option value="${v}"${ends[0] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label><label class="fld">${t('Koniec', 'End')}<select data-k="d.ee">${KD.ENDS().map(([v, l]) => `<option value="${v}"${ends[1] === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>`;
   if (e.type.startsWith('g.')) s += `<div class="row2"><label class="fld">${t('Napis przy początku', 'Start label')}<input data-k="sl" value="${esc(e.sl || '')}"></label><label class="fld">${t('Napis przy końcu', 'End label')}<input data-k="tl" value="${esc(e.tl || '')}"></label></div>`;
-  if (!ET.custom || e.type === 'er.rel') s += `<div class="fld"><span>${t('Prowadzenie linii', 'Routing')}</span><div class="seg">${[['', t('auto', 'auto')], ['orth', '⌐ ' + t('łamana', 'elbow')], ['straight', '／ ' + t('prosta', 'straight')], ['curve', '∿ ' + t('łuk', 'curve')]].map(([v, l]) => `<button class="${(e.st.route || '') === v ? 'on' : ''}" data-setk="st.route" data-v="${v}">${l}</button>`).join('')}</div></div>`;
-  s += colorRow('st.stroke', st.stroke, t('Kolor', 'Colour')) + `<div class="row2"><label class="fld">${t('Grubość', 'Width')}<input type="number" min="0.5" max="8" step="0.5" data-k="st.sw" data-num="1" value="${st.sw}"></label><label class="chk"><input type="checkbox" data-k="st.dash" data-on="7 5" data-off=""${st.dash ? ' checked' : ''}> ${t('przerywana', 'dashed')}</label></div><div class="row"><button class="btn xs" data-act="swapEdge">⇄ ${t('Odwróć kierunek', 'Reverse direction')}</button><button class="btn xs danger" data-act="del">🗑 ${t('Usuń', 'Delete')}</button></div></div>`;
+  if (!ET.custom || e.type === 'er.rel') s += `<div class="hint">✋ ${t('Przeciągnij odcinek zaznaczonego połączenia (uchwyt na środku odcinka), aby go przesunąć.', 'Drag a segment of the selected connection (handle in its middle) to move it.')}</div><div class="fld"><span>${t('Prowadzenie linii', 'Routing')}</span><div class="seg">${[['', t('auto', 'auto')], ['orth', '⌐ ' + t('łamana', 'elbow')], ['straight', '／ ' + t('prosta', 'straight')], ['curve', '∿ ' + t('łuk', 'curve')]].map(([v, l]) => `<button class="${(e.st.route || '') === v ? 'on' : ''}" data-setk="st.route" data-v="${v}">${l}</button>`).join('')}</div></div>`;
+  s += colorRow('st.stroke', st.stroke, t('Kolor', 'Colour')) + `<div class="row2"><label class="fld">${t('Grubość', 'Width')}<input type="number" min="0.5" max="8" step="0.5" data-k="st.sw" data-num="1" value="${st.sw}"></label><label class="chk"><input type="checkbox" data-k="st.dash" data-on="7 5" data-off=""${st.dash ? ' checked' : ''}> ${t('przerywana', 'dashed')}</label></div><div class="row">${e.mid ? `<button class="btn xs" data-act="autoRoute">↺ ${t('Trasa automatyczna', 'Automatic route')}</button>` : ''}<button class="btn xs" data-act="swapEdge">⇄ ${t('Odwróć kierunek', 'Reverse direction')}</button><button class="btn xs danger" data-act="del">🗑 ${t('Usuń', 'Delete')}</button></div></div>`;
   return s;
 }
 function pageSec(pg) {
@@ -4303,6 +4356,7 @@ function onSideClick(ev) {
   const generic = {
     del: () => KD.ed.remove(), fit: () => KD.ed.fit(), layoutTB: () => UI.autoLayout('TB'), layoutLR: () => UI.autoLayout('LR'),
     align: () => KD.change(() => KD.align(ns, a.dataset.v)), dist: () => KD.change(() => KD.distribute(ns, a.dataset.v)), same: () => KD.change(() => KD.sameSize(ns)),
+    autoRoute: () => KD.change(() => items.forEach(e => { delete e.mid; })),
     swapEdge: () => KD.change(() => items.forEach(e => { if (!e.s) return; [e.s, e.t] = [e.t, e.s]; [e.sl, e.tl] = [e.tl, e.sl]; if (e.d.ca) [e.d.ca, e.d.cb] = [e.d.cb, e.d.ca]; if (e.d.pa !== undefined) [e.d.pa, e.d.pb] = [e.d.pb, e.d.pa]; })),
     resetStyle: () => KD.change(() => items.forEach(it => { it.st = it.st.tint ? { tint: it.st.tint } : {}; })),
     copyStyle: () => { UI.styleClip = KD.deep(items[0].st); UI.toast('🖌 ' + t('Styl skopiowany', 'Style copied')); UI.renderInspector(); },

@@ -102,6 +102,21 @@ with sync_playwright() as p:
     r = E("""const out = {}; for (const m of ['er','uml','flow','net']) { KD.app.newProject(m, KD.MOD[m].templates[0]); const s = KD.pageSVG(KD.page(), { mono: true, flat: true });
       const cols = new Set([...s.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{3,6})"/g)].map(x => x[1].toLowerCase())); out[m] = [...cols].filter(c => !['#000000','#ffffff','#444444','#bbbbbb','#fff','#000'].includes(c)).join(',') + (/filter="url|kdGl/.test(s.split('</defs>')[1] || s) ? ' FILTER' : ''); } return out;""")
     ok(all(v == '' for v in r.values()), f'tylko czerń, biel i szarości we wszystkich modułach: {r}')
+    print('5c. Trasy połączeń: rozkład końców, proste linie, przesuwanie odcinków')
+    SETUP = "KD.app.newProject('uml', KD.MOD.uml.templates.find(t=>t.id==='classes')); await new Promise(r=>setTimeout(r,200));\nconst pg=KD.page(); const by=n=>pg.nodes.find(x=>(x.d&&x.d.name||x.text)===n);\nconst set=(n,x,y)=>{const o=by(n); o.x=x; o.y=y;};\nset('Wlasciciel',40,40); set('Kot',380,50); set('IPupil',365,240); set('Zwierze',70,410); const P=by('Pies'); if(P){P.x=700;P.y=420;}\nKD.render(); KD.ed && KD.ed.fit && KD.ed.fit();\n"
+    r = E(SETUP + """const c = KD.edgeCache(pg); const R = pg.edges.map(e => KD.route(e, pg, c).pts); const nm = n => (n.d && n.d.name) || n.text;
+      const ends = {}; let shared = 0; pg.edges.forEach((e, i) => { for (const [n, p] of [[e.s.n, R[i][0]], [e.t.n, R[i][R[i].length - 1]]]) { const k = n + ':' + Math.round(p.x) + ',' + Math.round(p.y); if (ends[k]) shared++; ends[k] = 1; } });
+      const diag = R.filter(pts => pts.some((p, i) => i && Math.abs(p.x - pts[i - 1].x) > 0.5 && Math.abs(p.y - pts[i - 1].y) > 0.5)).length;
+      const ag = pg.edges.findIndex(e => e.type === 'uml.aggr'); return [shared, diag, R[ag].length];""")
+    ok(r[0] == 0, f'połączenia nie trafiają w ten sam punkt elementu (wspólne końce: {r[0]})')
+    ok(r[1] == 0, f'brak ukośnych odcinków w trasach łamanych ({r[1]})')
+    ok(r[2] == 2, f'agregacja klasy stojącej nad klasą to prosta linia ({r[2]} pkt)')
+    seg = E(SETUP + """const e = pg.edges.find(x => x.type === 'uml.inherit' && ((n => (n.d && n.d.name) || n.text)(KD.node(x.s.n, pg))) === 'Kot'); KD.ed.sel.clear(); KD.ed.sel.add(e.id); KD.render(); KD.ui.renderSide(); await new Promise(r => setTimeout(r, 80));
+      const h = document.querySelector('[data-h^="sg:1:' + e.id + '"]'); const b = h.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2, e.id];""")
+    pg.mouse.move(seg[0], seg[1]); pg.mouse.down(); pg.mouse.move(seg[0], seg[1] + 40, steps=6); pg.mouse.up(); pg.wait_for_timeout(60)
+    r = E(f"const e = KD.edge('{seg[2]}'); const pts = KD.route(e, KD.page(), KD.edgeCache(KD.page())).pts; return [e.mid, pts[1].y - pts[0].y];")
+    ok(r[0] and r[0]['ax'] == 'y' and r[1] > 50, f'przeciągnięcie odcinka obniża go {r}')
+    E("KD.ui.undo();"); r = E(f"return KD.edge('{seg[2]}').mid || null;"); ok(r is None, 'cofnięcie przywraca trasę automatyczną')
     print('6. Eksporty (wszystkie strony z różnych modułów)')
     E("""KD.app.newProject('er', KD.MOD.er.templates[0]); KD.P.title = 'Test eksportu'; for (const [m, i] of [['uml', 0], ['uml', 2], ['flow', 4], ['net', 0]]) KD.ui.addPage(m, KD.MOD[m].templates[i]); KD.P.cur = 0; KD.ui.renderAll();""")
     res = {}

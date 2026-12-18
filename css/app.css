@@ -244,3 +244,4 @@ body.embed .tb-menus [data-menu="help"], body.embed #newBtn { display: none; }
 @media (max-width: 760px) { .main { grid-template-columns: 0 1fr 0; } .pal, .side { display: none; } .brand .bn, .title-in, #impBtn { display: none; } .minimap { display: none !important; } .exp { grid-template-columns: 1fr; } .st-recent { grid-template-columns: 1fr; } }
 @media print { body { overflow: visible; } }
 .exp.pr { grid-template-columns: 1fr 300px; } .exp.pr .exp-prev .thumb svg { max-height: 380px; }
+.ov-seg { fill: #fff; stroke: #4f46e5; vector-effect: non-scaling-stroke; } .ov-seg:hover { fill: #4f46e5; }

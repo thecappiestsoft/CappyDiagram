@@ -574,7 +574,7 @@ const TEMPLATES = [
   } },
   { id: 'activity', name: () => t('Aktywność: zamówienie', 'Activity: order'), make() {
     const pg = KD.newPage('uml', t('Aktywność', 'Activity'));
-    const s = KD.newNode('uml.start', 165, 20), a1 = KD.newNode('uml.action', 105, 80, { text: en() ? 'Pick products' : 'Wybierz produkty' }), d = KD.newNode('uml.decision', 158, 170), a2 = KD.newNode('uml.action', 30, 250, { text: en() ? 'Pay online' : 'Zapłać online' }), a3 = KD.newNode('uml.action', 200, 250, { text: en() ? 'Cash on delivery' : 'Za pobraniem' }), m = KD.newNode('uml.decision', 158, 340), a4 = KD.newNode('uml.action', 105, 410, { text: en() ? 'Ship the order' : 'Wyślij zamówienie' }), e = KD.newNode('uml.end', 163, 500);
+    const s = KD.newNode('uml.start', 165, 20), a1 = KD.newNode('uml.action', 105, 80, { text: en() ? 'Pick products' : 'Wybierz produkty' }), d = KD.newNode('uml.decision', 158, 172), a2 = KD.newNode('uml.action', -40, 262, { text: en() ? 'Pay online' : 'Zapłać online' }), a3 = KD.newNode('uml.action', 250, 262, { text: en() ? 'Cash on delivery' : 'Za pobraniem' }), m = KD.newNode('uml.decision', 158, 366), a4 = KD.newNode('uml.action', 105, 446, { text: en() ? 'Ship the order' : 'Wyślij zamówienie' }), e = KD.newNode('uml.end', 163, 536);
     pg.nodes.push(s, a1, d, a2, a3, m, a4, e);
     const F = (a, b, tx) => pg.edges.push(KD.newEdge('uml.flow', a.id, b.id, { text: tx || '' }));
     F(s, a1); F(a1, d); F(d, a2, en() ? '[online]' : '[online]'); F(d, a3, en() ? '[cash]' : '[gotówka]'); F(a2, m); F(a3, m); F(m, a4); F(a4, e);
