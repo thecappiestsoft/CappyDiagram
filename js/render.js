@@ -319,7 +319,49 @@ KD.pageBounds = pg => {
   return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
 };
 /** samodzielny plik SVG strony */
+/* ---------- druk oszczędzający tusz: czarne linie i teksty, białe wypełnienia, nagłówki w ramkach ---------- */
+function colLum(c) {
+  c = String(c || '').trim().toLowerCase(); if (c === 'white') return 1; if (c === 'black') return 0;
+  let r, g, b, m;
+  if ((m = /^#([0-9a-f]{3})$/.exec(c))) [r, g, b] = [...m[1]].map(h => parseInt(h + h, 16));
+  else if ((m = /^#([0-9a-f]{6})/.exec(c))) [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16));
+  else if ((m = /^rgba?\(([^)]+)\)/.exec(c))) [r, g, b] = m[1].split(',').map(parseFloat);
+  else return null;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+const NOPAINT = v => v == null || v === '' || v === 'none' || v === 'transparent';
+KD.inkSave = svg => {
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml'); const root = doc.documentElement;
+  if (root.querySelector('parsererror')) return svg;
+  root.querySelectorAll('.kd-tog').forEach(e => e.remove());
+  const all = [...root.querySelectorAll('*')].filter(e => !e.closest('defs'));
+  for (const el of all) {
+    const tag = el.localName;
+    const sty = el.getAttribute('style');
+    if (sty) { const rest = []; sty.split(';').forEach(p => { const i = p.indexOf(':'); if (i < 0) return; const k = p.slice(0, i).trim(), v = p.slice(i + 1).trim(); if (['fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'filter'].includes(k)) el.setAttribute(k, v); else rest.push(p); }); el.setAttribute('style', rest.join(';')); }
+    el.removeAttribute('filter'); el.removeAttribute('fill-opacity'); el.removeAttribute('stroke-opacity');
+    const f = el.getAttribute('fill'), st = el.getAttribute('stroke');
+    if (f && /url\(#kdGl\)/.test(f)) { el.remove(); continue; }
+    if (tag === 'image') { el.setAttribute('style', (el.getAttribute('style') || '') + ';filter:grayscale(1)'); continue; }
+    if (tag === 'text' || tag === 'tspan') {
+      if (!NOPAINT(f)) { const l = colLum(f); el.setAttribute('fill', l != null && l > 0.35 && l < 0.85 ? '#444444' : '#000000'); }
+      if (!NOPAINT(st)) el.setAttribute('stroke', '#000000');
+      continue;
+    }
+    if (tag === 'g') { if (!NOPAINT(f)) el.setAttribute('fill', '#000000'); if (!NOPAINT(st)) el.setAttribute('stroke', '#000000'); continue; }
+    const hasStroke = !NOPAINT(st);
+    if (hasStroke) { const l = colLum(st); el.setAttribute('stroke', l != null && l > 0.8 && l < 0.98 ? '#bbbbbb' : '#000000'); }
+    if (NOPAINT(f)) continue;
+    if (/^url\(/.test(f)) { el.setAttribute('fill', '#ffffff'); continue; }
+    if (hasStroke && f.toLowerCase() === st.toLowerCase()) { el.setAttribute('fill', '#000000'); continue; }
+    const l = colLum(f);
+    el.setAttribute('fill', '#ffffff');
+    if (!hasStroke && l != null && l < 0.85) { el.setAttribute('stroke', '#000000'); el.setAttribute('stroke-width', '1'); }
+  }
+  return new XMLSerializer().serializeToString(root);
+};
 KD.pageSVG = (pg, o = {}) => {
+  if (o.mono) { const { mono, ...rest } = o; return KD.inkSave(KD.pageSVG(pg, rest)); }
   const pad = o.pad == null ? 24 : o.pad; const b = KD.pageBounds(pg); const titleH = o.title ? 40 : 0;
   const W = Math.ceil(b.w + pad * 2), H = Math.ceil(b.h + pad * 2 + titleH); const bg = o.bg === undefined ? '#ffffff' : o.bg;
   const sc = o.scale || 1;

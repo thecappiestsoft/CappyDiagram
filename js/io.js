@@ -16,7 +16,7 @@ function svgToCanvas(svg, scale = 2) {
 }
 IO.svgToCanvas = svgToCanvas;
 const canvasBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
-async function pageCanvas(pg, o = {}) { return svgToCanvas(KD.pageSVG(pg, { bg: o.transparent ? '' : '#ffffff', title: o.title ? pg.name : '', pad: o.pad }), o.scale || 2); }
+async function pageCanvas(pg, o = {}) { return svgToCanvas(KD.pageSVG(pg, { bg: o.transparent ? '' : '#ffffff', title: o.title ? pg.name : '', pad: o.pad, mono: o.mono, flat: o.mono }), o.scale || 2); }
 IO.pageCanvas = pageCanvas;
 function bmp(c) {
   const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; const row = Math.ceil(w * 3 / 4) * 4; const size = 54 + row * h;
@@ -32,7 +32,7 @@ async function makePdf(pages, o = {}) {
   const objs = []; const add = s => { objs.push(s); return objs.length; };
   const kids = []; const catalogId = add(null), pagesId = add(null);
   for (const pg of pages) {
-    const c = await pageCanvas(pg, { scale: o.scale || 2.5, title: o.title });
+    const c = await pageCanvas(pg, { scale: o.scale || 2.5, title: o.title, mono: o.mono });
     const w = c.width, h = c.height; const d = c.getContext('2d').getImageData(0, 0, w, h).data;
     const rgb = new Uint8Array(w * h * 3); for (let i = 0, j = 0; i < d.length; i += 4, j += 3) { rgb[j] = d[i]; rgb[j + 1] = d[i + 1]; rgb[j + 2] = d[i + 2]; }
     const z = await zlibDeflate(rgb);
@@ -394,7 +394,7 @@ IO.formats = () => {
     { id: 'webp', grp: 'img', icon: '🌐', name: 'WebP', ext: '.webp', opts: ['scale', 'transparent', 'title'], run: async o => download(`${nm}.webp`, await canvasBlob(await pageCanvas(pg, o), 'image/webp', 0.95)) },
     { id: 'bmp', grp: 'img', icon: '🎨', name: 'BMP', ext: '.bmp', opts: ['scale', 'title'], run: async o => download(`${nm}.bmp`, bmp(await pageCanvas(pg, { ...o, transparent: false }))) },
     { id: 'svg', grp: 'img', icon: '✒️', name: t('SVG (wektor)', 'SVG (vector)'), ext: '.svg', opts: ['transparent', 'title'], run: o => download(`${nm}.svg`, KD.pageSVG(pg, { bg: o.transparent ? '' : '#ffffff', title: o.title ? pg.name : '', flat: false }), 'image/svg+xml') },
-    { id: 'pdf', grp: 'doc', icon: '📕', name: 'PDF', ext: '.pdf', opts: ['all', 'paper', 'orient', 'title'], run: async o => download(`${nm}.pdf`, await makePdf(scope(o), o)) },
+    { id: 'pdf', grp: 'doc', icon: '📕', name: 'PDF', ext: '.pdf', opts: ['all', 'paper', 'orient', 'title', 'mono'], run: async o => download(`${nm}.pdf`, await makePdf(scope(o), o)) },
     { id: 'docx', grp: 'doc', icon: '📘', name: t('Word (DOCX)', 'Word (DOCX)'), ext: '.docx', opts: ['all'], run: async o => download(`${nm}.docx`, await makeDocx(scope(o))) },
     { id: 'pptx', grp: 'doc', icon: '📙', name: t('PowerPoint (PPTX)', 'PowerPoint (PPTX)'), ext: '.pptx', opts: ['all'], run: async o => download(`${nm}.pptx`, await makePptx(scope(o))) },
     { id: 'html', grp: 'doc', icon: '🌍', name: t('Strona HTML (interaktywna)', 'HTML page (interactive)'), ext: '.html', opts: ['all'], run: o => download(`${nm}.html`, toHtml(scope(o)), 'text/html') },
@@ -478,12 +478,12 @@ IO.print = (o = {}) => {
   if (typeof o === 'boolean') o = { all: o };
   const pages = o.all ? KD.P.pages : [KD.page()];
   const paper = { a4: [210, 297], a3: [297, 420], letter: [216, 279] }[o.paper || 'a4'] || [210, 297];
-  const items = pages.map(pg => { const svg = KD.pageSVG(pg, { bg: '#ffffff' }); const m = /width="([\d.]+)" height="([\d.]+)"/.exec(svg); return { pg, svg, w: +m[1], h: +m[2] }; });
+  const items = pages.map(pg => { const svg = KD.pageSVG(pg, { bg: '#ffffff', mono: !!o.mono, flat: !!o.mono }); const m = /width="([\d.]+)" height="([\d.]+)"/.exec(svg); return { pg, svg, w: +m[1], h: +m[2] }; });
   const land = o.orient === 'landscape' || (o.orient !== 'portrait' && items.some(i => i.w > i.h * 1.1));
   const [PW, PH] = land ? [paper[1], paper[0]] : paper; const head = o.title === false ? 0 : 12;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   const d = f.contentDocument; d.open();
-  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KD.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}h2{font-size:13pt;margin:0 0 3mm;color:#312e81;height:${head ? 9 : 0}mm;overflow:hidden}.d{flex:1;display:flex;align-items:${o.fit === false ? 'flex-start' : 'center'};justify-content:center;min-height:0}.d svg{${o.fit === false ? '' : 'max-width:100%;max-height:100%;width:auto;height:auto'}}footer{font-size:7.5pt;color:#94a3b8;text-align:right;height:4mm}</style></head><body>${items.map(i => `<section>${head ? `<h2>${esc(KD.P.title)}${pages.length > 1 ? ' – ' + esc(i.pg.name) : ''}</h2>` : ''}<div class="d">${i.svg}</div><footer>KapiDiagram · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
+  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KD.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}h2{font-size:13pt;margin:0 0 3mm;color:${o.mono ? '#000' : '#312e81'};height:${head ? 9 : 0}mm;overflow:hidden}.d{flex:1;display:flex;align-items:${o.fit === false ? 'flex-start' : 'center'};justify-content:center;min-height:0}.d svg{${o.fit === false ? '' : 'max-width:100%;max-height:100%;width:auto;height:auto'}}footer{font-size:7.5pt;color:#94a3b8;text-align:right;height:4mm}</style></head><body>${items.map(i => `<section>${head ? `<h2>${esc(KD.P.title)}${pages.length > 1 ? ' – ' + esc(i.pg.name) : ''}</h2>` : ''}<div class="d">${i.svg}</div><footer>KapiDiagram · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
   d.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); }, 350);
 };

@@ -98,6 +98,10 @@ with sync_playwright() as p:
     r = E("const pg = KD.page(); pg.nodes.find(n => n.text === 'PC2').d.ifaces[0].ip = '192.168.1.10/24'; pg.nodes.find(n => n.text === 'PC1').d.gw = '10.0.0.1'; return KD.netCheck(pg).map(x => x.lvl + ':' + x.msg);")
     ok(any('Konflikt' in x for x in r) and any('poza siecią' in x for x in r), 'wykryto konflikt adresów i złą bramę')
 
+    print('5b. Druk oszczędzający tusz')
+    r = E("""const out = {}; for (const m of ['er','uml','flow','net']) { KD.app.newProject(m, KD.MOD[m].templates[0]); const s = KD.pageSVG(KD.page(), { mono: true, flat: true });
+      const cols = new Set([...s.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{3,6})"/g)].map(x => x[1].toLowerCase())); out[m] = [...cols].filter(c => !['#000000','#ffffff','#444444','#bbbbbb','#fff','#000'].includes(c)).join(',') + (/filter="url|kdGl/.test(s.split('</defs>')[1] || s) ? ' FILTER' : ''); } return out;""")
+    ok(all(v == '' for v in r.values()), f'tylko czerń, biel i szarości we wszystkich modułach: {r}')
     print('6. Eksporty (wszystkie strony z różnych modułów)')
     E("""KD.app.newProject('er', KD.MOD.er.templates[0]); KD.P.title = 'Test eksportu'; for (const [m, i] of [['uml', 0], ['uml', 2], ['flow', 4], ['net', 0]]) KD.ui.addPage(m, KD.MOD[m].templates[i]); KD.P.cur = 0; KD.ui.renderAll();""")
     res = {}

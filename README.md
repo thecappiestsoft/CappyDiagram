@@ -70,11 +70,11 @@ Jeden projekt (plik **`.KapiDiagram`**) może mieć wiele stron, a każda strona
 |---|---|
 | Projekt | **`.KapiDiagram`** (JSON, wszystkie strony) |
 | Obrazy | PNG (1×–4×, przezroczyste tło), JPG, WebP, BMP, SVG |
-| Dokumenty | PDF (A4/A3/Letter, orientacja, wiele stron), Word **DOCX**, PowerPoint **PPTX**, interaktywna strona **HTML**, Markdown z blokami Mermaid |
+| Dokumenty | PDF (A4/A3/Letter, orientacja, wiele stron, opcjonalnie czarno-biały do druku), Word **DOCX**, PowerPoint **PPTX**, interaktywna strona **HTML**, Markdown z blokami Mermaid |
 | Inne programy | **draw.io / diagrams.net**, **Visio VSDX** (podstawowy), GraphML (yEd), DOT (Graphviz), Mermaid, PlantUML |
 | Moduły | SQL ×4, DBML · kod klas ×6, XMI · program ×6 · tabela adresacji CSV/Markdown |
 | **Import** | `.KapiDiagram`, draw.io (także skompresowany), VSDX, Mermaid (flowchart, classDiagram, sequenceDiagram, erDiagram, również z plików `.md`), PlantUML, SQL, DBML, XMI, GraphML, DOT, obrazy |
-| **Druk** | przycisk 🖨️ / Ctrl+P: bieżąca strona lub wszystkie, A4/A3/Letter, orientacja, dopasowanie, tytuł |
+| **Druk** | przycisk 🖨️ / Ctrl+P: bieżąca strona lub wszystkie, A4/A3/Letter, orientacja, dopasowanie, tytuł; tryb **🖤 oszczędzanie tuszu** (czarne linie i teksty, białe wypełnienia, nagłówki w białych ramkach, bez cieni – widoczny od razu w podglądzie) |
 
 ## Uruchomienie
 

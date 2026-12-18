@@ -892,7 +892,49 @@ KD.pageBounds = pg => {
   return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
 };
 /** samodzielny plik SVG strony */
+/* ---------- druk oszczędzający tusz: czarne linie i teksty, białe wypełnienia, nagłówki w ramkach ---------- */
+function colLum(c) {
+  c = String(c || '').trim().toLowerCase(); if (c === 'white') return 1; if (c === 'black') return 0;
+  let r, g, b, m;
+  if ((m = /^#([0-9a-f]{3})$/.exec(c))) [r, g, b] = [...m[1]].map(h => parseInt(h + h, 16));
+  else if ((m = /^#([0-9a-f]{6})/.exec(c))) [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16));
+  else if ((m = /^rgba?\(([^)]+)\)/.exec(c))) [r, g, b] = m[1].split(',').map(parseFloat);
+  else return null;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
+const NOPAINT = v => v == null || v === '' || v === 'none' || v === 'transparent';
+KD.inkSave = svg => {
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml'); const root = doc.documentElement;
+  if (root.querySelector('parsererror')) return svg;
+  root.querySelectorAll('.kd-tog').forEach(e => e.remove());
+  const all = [...root.querySelectorAll('*')].filter(e => !e.closest('defs'));
+  for (const el of all) {
+    const tag = el.localName;
+    const sty = el.getAttribute('style');
+    if (sty) { const rest = []; sty.split(';').forEach(p => { const i = p.indexOf(':'); if (i < 0) return; const k = p.slice(0, i).trim(), v = p.slice(i + 1).trim(); if (['fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'filter'].includes(k)) el.setAttribute(k, v); else rest.push(p); }); el.setAttribute('style', rest.join(';')); }
+    el.removeAttribute('filter'); el.removeAttribute('fill-opacity'); el.removeAttribute('stroke-opacity');
+    const f = el.getAttribute('fill'), st = el.getAttribute('stroke');
+    if (f && /url\(#kdGl\)/.test(f)) { el.remove(); continue; }
+    if (tag === 'image') { el.setAttribute('style', (el.getAttribute('style') || '') + ';filter:grayscale(1)'); continue; }
+    if (tag === 'text' || tag === 'tspan') {
+      if (!NOPAINT(f)) { const l = colLum(f); el.setAttribute('fill', l != null && l > 0.35 && l < 0.85 ? '#444444' : '#000000'); }
+      if (!NOPAINT(st)) el.setAttribute('stroke', '#000000');
+      continue;
+    }
+    if (tag === 'g') { if (!NOPAINT(f)) el.setAttribute('fill', '#000000'); if (!NOPAINT(st)) el.setAttribute('stroke', '#000000'); continue; }
+    const hasStroke = !NOPAINT(st);
+    if (hasStroke) { const l = colLum(st); el.setAttribute('stroke', l != null && l > 0.8 && l < 0.98 ? '#bbbbbb' : '#000000'); }
+    if (NOPAINT(f)) continue;
+    if (/^url\(/.test(f)) { el.setAttribute('fill', '#ffffff'); continue; }
+    if (hasStroke && f.toLowerCase() === st.toLowerCase()) { el.setAttribute('fill', '#000000'); continue; }
+    const l = colLum(f);
+    el.setAttribute('fill', '#ffffff');
+    if (!hasStroke && l != null && l < 0.85) { el.setAttribute('stroke', '#000000'); el.setAttribute('stroke-width', '1'); }
+  }
+  return new XMLSerializer().serializeToString(root);
+};
 KD.pageSVG = (pg, o = {}) => {
+  if (o.mono) { const { mono, ...rest } = o; return KD.inkSave(KD.pageSVG(pg, rest)); }
   const pad = o.pad == null ? 24 : o.pad; const b = KD.pageBounds(pg); const titleH = o.title ? 40 : 0;
   const W = Math.ceil(b.w + pad * 2), H = Math.ceil(b.h + pad * 2 + titleH); const bg = o.bg === undefined ? '#ffffff' : o.bg;
   const sc = o.scale || 1;
@@ -3537,7 +3579,7 @@ function svgToCanvas(svg, scale = 2) {
 }
 IO.svgToCanvas = svgToCanvas;
 const canvasBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
-async function pageCanvas(pg, o = {}) { return svgToCanvas(KD.pageSVG(pg, { bg: o.transparent ? '' : '#ffffff', title: o.title ? pg.name : '', pad: o.pad }), o.scale || 2); }
+async function pageCanvas(pg, o = {}) { return svgToCanvas(KD.pageSVG(pg, { bg: o.transparent ? '' : '#ffffff', title: o.title ? pg.name : '', pad: o.pad, mono: o.mono, flat: o.mono }), o.scale || 2); }
 IO.pageCanvas = pageCanvas;
 function bmp(c) {
   const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; const row = Math.ceil(w * 3 / 4) * 4; const size = 54 + row * h;
@@ -3553,7 +3595,7 @@ async function makePdf(pages, o = {}) {
   const objs = []; const add = s => { objs.push(s); return objs.length; };
   const kids = []; const catalogId = add(null), pagesId = add(null);
   for (const pg of pages) {
-    const c = await pageCanvas(pg, { scale: o.scale || 2.5, title: o.title });
+    const c = await pageCanvas(pg, { scale: o.scale || 2.5, title: o.title, mono: o.mono });
     const w = c.width, h = c.height; const d = c.getContext('2d').getImageData(0, 0, w, h).data;
     const rgb = new Uint8Array(w * h * 3); for (let i = 0, j = 0; i < d.length; i += 4, j += 3) { rgb[j] = d[i]; rgb[j + 1] = d[i + 1]; rgb[j + 2] = d[i + 2]; }
     const z = await zlibDeflate(rgb);
@@ -3915,7 +3957,7 @@ IO.formats = () => {
     { id: 'webp', grp: 'img', icon: '🌐', name: 'WebP', ext: '.webp', opts: ['scale', 'transparent', 'title'], run: async o => download(`${nm}.webp`, await canvasBlob(await pageCanvas(pg, o), 'image/webp', 0.95)) },
     { id: 'bmp', grp: 'img', icon: '🎨', name: 'BMP', ext: '.bmp', opts: ['scale', 'title'], run: async o => download(`${nm}.bmp`, bmp(await pageCanvas(pg, { ...o, transparent: false }))) },
     { id: 'svg', grp: 'img', icon: '✒️', name: t('SVG (wektor)', 'SVG (vector)'), ext: '.svg', opts: ['transparent', 'title'], run: o => download(`${nm}.svg`, KD.pageSVG(pg, { bg: o.transparent ? '' : '#ffffff', title: o.title ? pg.name : '', flat: false }), 'image/svg+xml') },
-    { id: 'pdf', grp: 'doc', icon: '📕', name: 'PDF', ext: '.pdf', opts: ['all', 'paper', 'orient', 'title'], run: async o => download(`${nm}.pdf`, await makePdf(scope(o), o)) },
+    { id: 'pdf', grp: 'doc', icon: '📕', name: 'PDF', ext: '.pdf', opts: ['all', 'paper', 'orient', 'title', 'mono'], run: async o => download(`${nm}.pdf`, await makePdf(scope(o), o)) },
     { id: 'docx', grp: 'doc', icon: '📘', name: t('Word (DOCX)', 'Word (DOCX)'), ext: '.docx', opts: ['all'], run: async o => download(`${nm}.docx`, await makeDocx(scope(o))) },
     { id: 'pptx', grp: 'doc', icon: '📙', name: t('PowerPoint (PPTX)', 'PowerPoint (PPTX)'), ext: '.pptx', opts: ['all'], run: async o => download(`${nm}.pptx`, await makePptx(scope(o))) },
     { id: 'html', grp: 'doc', icon: '🌍', name: t('Strona HTML (interaktywna)', 'HTML page (interactive)'), ext: '.html', opts: ['all'], run: o => download(`${nm}.html`, toHtml(scope(o)), 'text/html') },
@@ -3999,12 +4041,12 @@ IO.print = (o = {}) => {
   if (typeof o === 'boolean') o = { all: o };
   const pages = o.all ? KD.P.pages : [KD.page()];
   const paper = { a4: [210, 297], a3: [297, 420], letter: [216, 279] }[o.paper || 'a4'] || [210, 297];
-  const items = pages.map(pg => { const svg = KD.pageSVG(pg, { bg: '#ffffff' }); const m = /width="([\d.]+)" height="([\d.]+)"/.exec(svg); return { pg, svg, w: +m[1], h: +m[2] }; });
+  const items = pages.map(pg => { const svg = KD.pageSVG(pg, { bg: '#ffffff', mono: !!o.mono, flat: !!o.mono }); const m = /width="([\d.]+)" height="([\d.]+)"/.exec(svg); return { pg, svg, w: +m[1], h: +m[2] }; });
   const land = o.orient === 'landscape' || (o.orient !== 'portrait' && items.some(i => i.w > i.h * 1.1));
   const [PW, PH] = land ? [paper[1], paper[0]] : paper; const head = o.title === false ? 0 : 12;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   const d = f.contentDocument; d.open();
-  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KD.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}h2{font-size:13pt;margin:0 0 3mm;color:#312e81;height:${head ? 9 : 0}mm;overflow:hidden}.d{flex:1;display:flex;align-items:${o.fit === false ? 'flex-start' : 'center'};justify-content:center;min-height:0}.d svg{${o.fit === false ? '' : 'max-width:100%;max-height:100%;width:auto;height:auto'}}footer{font-size:7.5pt;color:#94a3b8;text-align:right;height:4mm}</style></head><body>${items.map(i => `<section>${head ? `<h2>${esc(KD.P.title)}${pages.length > 1 ? ' – ' + esc(i.pg.name) : ''}</h2>` : ''}<div class="d">${i.svg}</div><footer>KapiDiagram · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
+  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KD.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}h2{font-size:13pt;margin:0 0 3mm;color:${o.mono ? '#000' : '#312e81'};height:${head ? 9 : 0}mm;overflow:hidden}.d{flex:1;display:flex;align-items:${o.fit === false ? 'flex-start' : 'center'};justify-content:center;min-height:0}.d svg{${o.fit === false ? '' : 'max-width:100%;max-height:100%;width:auto;height:auto'}}footer{font-size:7.5pt;color:#94a3b8;text-align:right;height:4mm}</style></head><body>${items.map(i => `<section>${head ? `<h2>${esc(KD.P.title)}${pages.length > 1 ? ' – ' + esc(i.pg.name) : ''}</h2>` : ''}<div class="d">${i.svg}</div><footer>KapiDiagram · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
   d.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); }, 350);
 };
@@ -4310,11 +4352,11 @@ UI.exportDlg = (sel) => {
     list.querySelectorAll('.exp-it').forEach(b => b.classList.toggle('on', b.dataset.f === cur.id));
     const prev = m.querySelector('.exp-prev'); const pg = KD.page();
     if (cur.text) prev.innerHTML = `<pre class="code small">${KD.hl(String(cur.text()).split('\n').slice(0, 60).join('\n'), /sql/.test(cur.id) ? 'sql' : 'code')}</pre><button class="btn xs" data-act="copytxt">📋 ${t('Kopiuj tekst', 'Copy text')}</button>`;
-    else prev.innerHTML = `<div class="thumb">${KD.pageSVG(pg, { bg: o.transparent && /png|webp|svg/.test(cur.id) ? '' : '#ffffff', title: o.title ? pg.name : '' })}</div>`;
+    else prev.innerHTML = `<div class="thumb">${KD.pageSVG(pg, { bg: o.transparent && /png|webp|svg/.test(cur.id) ? '' : '#ffffff', title: o.title ? pg.name : '', mono: cur.id === 'pdf' && o.mono, flat: cur.id === 'pdf' && o.mono })}</div>`;
     const op = cur.opts || [];
     m.querySelector('.exp-opts').innerHTML = (op.includes('scale') ? `<div class="fld"><span>${t('Rozdzielczość', 'Resolution')}</span><div class="seg">${[1, 2, 3, 4].map(s => `<button class="${o.scale === s ? 'on' : ''}" data-o="scale" data-v="${s}">${s}×</button>`).join('')}</div></div>` : '') +
       (op.includes('quality') ? `<label class="fld">${t('Jakość', 'Quality')} ${Math.round(o.quality * 100)}%<input type="range" min="0.5" max="1" step="0.02" value="${o.quality}" data-o="quality"></label>` : '') +
-      (op.includes('paper') ? `<div class="fld"><span>${t('Papier', 'Paper')}</span><div class="seg">${[['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter'], ['fit', t('dopasuj', 'fit')]].map(([v, l]) => `<button class="${o.paper === v ? 'on' : ''}" data-o="paper" data-v="${v}">${l}</button>`).join('')}</div></div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span><div class="seg">${[['auto', t('auto', 'auto')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]].map(([v, l]) => `<button class="${o.orient === v ? 'on' : ''}" data-o="orient" data-v="${v}">${l}</button>`).join('')}</div></div>` : '') +
+      (op.includes('paper') ? `<div class="fld"><span>${t('Kolory', 'Colours')}</span>${seg('mono', [[false, '🎨 ' + t('kolorowo', 'colour')], [true, '🖤 ' + t('oszczędzanie tuszu', 'ink saver')]])}<small class="hint">${o.mono ? t('Czarne linie i teksty, białe wypełnienia, nagłówki w ramkach – bez cieni i tła.', 'Black lines and text, white fills, framed headers – no shadows or backgrounds.') : t('Diagram w oryginalnych kolorach.', 'The diagram in its original colours.')}</small></div><div class="fld"><span>${t('Papier', 'Paper')}</span><div class="seg">${[['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter'], ['fit', t('dopasuj', 'fit')]].map(([v, l]) => `<button class="${o.paper === v ? 'on' : ''}" data-o="paper" data-v="${v}">${l}</button>`).join('')}</div></div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span><div class="seg">${[['auto', t('auto', 'auto')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]].map(([v, l]) => `<button class="${o.orient === v ? 'on' : ''}" data-o="orient" data-v="${v}">${l}</button>`).join('')}</div></div>` : '') +
       (op.includes('transparent') ? `<label class="chk"><input type="checkbox" data-o="transparent"${o.transparent ? ' checked' : ''}> ${t('przezroczyste tło', 'transparent background')}</label>` : '') +
       (op.includes('title') ? `<label class="chk"><input type="checkbox" data-o="title"${o.title ? ' checked' : ''}> ${t('dodaj tytuł strony', 'add page title')}</label>` : '') +
       (op.includes('all') && KD.P.pages.length > 1 ? `<label class="chk"><input type="checkbox" data-o="all"${o.all ? ' checked' : ''}> ${t('wszystkie strony', 'all pages')} (${KD.P.pages.length})</label>` : '') +
@@ -4322,7 +4364,7 @@ UI.exportDlg = (sel) => {
   };
   m.addEventListener('click', async ev => {
     const f = ev.target.closest('[data-f]'); if (f) { cur = F.find(x => x.id === f.dataset.f); draw(); return; }
-    const ob = ev.target.closest('[data-o][data-v]'); if (ob) { const v = ob.dataset.v; o[ob.dataset.o] = isNaN(+v) ? v : +v; draw(); return; }
+    const ob = ev.target.closest('[data-o][data-v]'); if (ob) { const v = ob.dataset.v; o[ob.dataset.o] = v === 'true' ? true : v === 'false' ? false : isNaN(+v) ? v : +v; draw(); return; }
     const a = ev.target.closest('[data-act]'); if (!a) return;
     if (a.dataset.act === 'print') { UI.printDlg(); }
     if (a.dataset.act === 'copyimg') KD.io.copyImage();
@@ -4338,13 +4380,13 @@ function hintFor(id) {
 
 /* ---------- okno drukowania ---------- */
 UI.printDlg = () => {
-  const o = Object.assign({ all: false, paper: 'a4', orient: 'auto', title: true, fit: true }, KD.prefs.printOpts || {});
+  const o = Object.assign({ all: false, paper: 'a4', orient: 'auto', title: true, fit: true, mono: false }, KD.prefs.printOpts || {});
   const m = UI.modal(`<div class="mh">🖨️ ${t('Drukuj', 'Print')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb exp pr"><div class="exp-prev"><div class="thumb"></div></div><div class="exp-opts"></div></div><div class="mf"><span class="hint">${t('W oknie drukowania możesz też wybrać „Zapisz jako PDF”.', 'In the print window you can also choose “Save as PDF”.')}</span><span class="sp"></span><button class="btn" data-close>${t('Anuluj', 'Cancel')}</button><button class="btn pri" data-act="go">🖨️ ${t('Drukuj', 'Print')}</button></div>`, 'wide');
   const draw = () => {
-    m.querySelector('.thumb').innerHTML = KD.pageSVG(KD.page(), { bg: '#ffffff', title: o.title ? KD.page().name : '' });
+    m.querySelector('.thumb').innerHTML = KD.pageSVG(KD.page(), { bg: '#ffffff', title: o.title ? KD.page().name : '', mono: o.mono, flat: o.mono });
     const seg = (k, list) => `<div class="seg">${list.map(([v, l]) => `<button class="${o[k] === v ? 'on' : ''}" data-o="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
     m.querySelector('.exp-opts').innerHTML = (KD.P.pages.length > 1 ? `<div class="fld"><span>${t('Co drukować', 'What to print')}</span>${seg('all', [[false, t('bieżąca strona', 'current page')], [true, t('wszystkie strony', 'all pages') + ` (${KD.P.pages.length})`]])}</div>` : '') +
-      `<div class="fld"><span>${t('Papier', 'Paper')}</span>${seg('paper', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter']])}</div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span>${seg('orient', [['auto', t('automatyczna', 'automatic')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]])}</div>` +
+      `<div class="fld"><span>${t('Kolory', 'Colours')}</span>${seg('mono', [[false, '🎨 ' + t('kolorowo', 'colour')], [true, '🖤 ' + t('oszczędzanie tuszu', 'ink saver')]])}<small class="hint">${o.mono ? t('Czarne linie i teksty, białe wypełnienia, nagłówki w białych ramkach – bez cieni i kolorowego tła.', 'Black lines and text, white fills, headers in white frames – no shadows or coloured backgrounds.') : t('Diagram w oryginalnych kolorach.', 'The diagram in its original colours.')}</small></div><div class="fld"><span>${t('Papier', 'Paper')}</span>${seg('paper', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter']])}</div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span>${seg('orient', [['auto', t('automatyczna', 'automatic')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]])}</div>` +
       `<label class="chk"><input type="checkbox" data-o="fit"${o.fit ? ' checked' : ''}> ${t('dopasuj do strony', 'fit to page')}</label><br><label class="chk"><input type="checkbox" data-o="title"${o.title ? ' checked' : ''}> ${t('tytuł na górze strony', 'title at the top')}</label>`;
   };
   m.addEventListener('click', ev => {

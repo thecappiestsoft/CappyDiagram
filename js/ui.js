@@ -291,11 +291,11 @@ UI.exportDlg = (sel) => {
     list.querySelectorAll('.exp-it').forEach(b => b.classList.toggle('on', b.dataset.f === cur.id));
     const prev = m.querySelector('.exp-prev'); const pg = KD.page();
     if (cur.text) prev.innerHTML = `<pre class="code small">${KD.hl(String(cur.text()).split('\n').slice(0, 60).join('\n'), /sql/.test(cur.id) ? 'sql' : 'code')}</pre><button class="btn xs" data-act="copytxt">📋 ${t('Kopiuj tekst', 'Copy text')}</button>`;
-    else prev.innerHTML = `<div class="thumb">${KD.pageSVG(pg, { bg: o.transparent && /png|webp|svg/.test(cur.id) ? '' : '#ffffff', title: o.title ? pg.name : '' })}</div>`;
+    else prev.innerHTML = `<div class="thumb">${KD.pageSVG(pg, { bg: o.transparent && /png|webp|svg/.test(cur.id) ? '' : '#ffffff', title: o.title ? pg.name : '', mono: cur.id === 'pdf' && o.mono, flat: cur.id === 'pdf' && o.mono })}</div>`;
     const op = cur.opts || [];
     m.querySelector('.exp-opts').innerHTML = (op.includes('scale') ? `<div class="fld"><span>${t('Rozdzielczość', 'Resolution')}</span><div class="seg">${[1, 2, 3, 4].map(s => `<button class="${o.scale === s ? 'on' : ''}" data-o="scale" data-v="${s}">${s}×</button>`).join('')}</div></div>` : '') +
       (op.includes('quality') ? `<label class="fld">${t('Jakość', 'Quality')} ${Math.round(o.quality * 100)}%<input type="range" min="0.5" max="1" step="0.02" value="${o.quality}" data-o="quality"></label>` : '') +
-      (op.includes('paper') ? `<div class="fld"><span>${t('Papier', 'Paper')}</span><div class="seg">${[['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter'], ['fit', t('dopasuj', 'fit')]].map(([v, l]) => `<button class="${o.paper === v ? 'on' : ''}" data-o="paper" data-v="${v}">${l}</button>`).join('')}</div></div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span><div class="seg">${[['auto', t('auto', 'auto')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]].map(([v, l]) => `<button class="${o.orient === v ? 'on' : ''}" data-o="orient" data-v="${v}">${l}</button>`).join('')}</div></div>` : '') +
+      (op.includes('paper') ? `<div class="fld"><span>${t('Kolory', 'Colours')}</span>${seg('mono', [[false, '🎨 ' + t('kolorowo', 'colour')], [true, '🖤 ' + t('oszczędzanie tuszu', 'ink saver')]])}<small class="hint">${o.mono ? t('Czarne linie i teksty, białe wypełnienia, nagłówki w ramkach – bez cieni i tła.', 'Black lines and text, white fills, framed headers – no shadows or backgrounds.') : t('Diagram w oryginalnych kolorach.', 'The diagram in its original colours.')}</small></div><div class="fld"><span>${t('Papier', 'Paper')}</span><div class="seg">${[['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter'], ['fit', t('dopasuj', 'fit')]].map(([v, l]) => `<button class="${o.paper === v ? 'on' : ''}" data-o="paper" data-v="${v}">${l}</button>`).join('')}</div></div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span><div class="seg">${[['auto', t('auto', 'auto')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]].map(([v, l]) => `<button class="${o.orient === v ? 'on' : ''}" data-o="orient" data-v="${v}">${l}</button>`).join('')}</div></div>` : '') +
       (op.includes('transparent') ? `<label class="chk"><input type="checkbox" data-o="transparent"${o.transparent ? ' checked' : ''}> ${t('przezroczyste tło', 'transparent background')}</label>` : '') +
       (op.includes('title') ? `<label class="chk"><input type="checkbox" data-o="title"${o.title ? ' checked' : ''}> ${t('dodaj tytuł strony', 'add page title')}</label>` : '') +
       (op.includes('all') && KD.P.pages.length > 1 ? `<label class="chk"><input type="checkbox" data-o="all"${o.all ? ' checked' : ''}> ${t('wszystkie strony', 'all pages')} (${KD.P.pages.length})</label>` : '') +
@@ -303,7 +303,7 @@ UI.exportDlg = (sel) => {
   };
   m.addEventListener('click', async ev => {
     const f = ev.target.closest('[data-f]'); if (f) { cur = F.find(x => x.id === f.dataset.f); draw(); return; }
-    const ob = ev.target.closest('[data-o][data-v]'); if (ob) { const v = ob.dataset.v; o[ob.dataset.o] = isNaN(+v) ? v : +v; draw(); return; }
+    const ob = ev.target.closest('[data-o][data-v]'); if (ob) { const v = ob.dataset.v; o[ob.dataset.o] = v === 'true' ? true : v === 'false' ? false : isNaN(+v) ? v : +v; draw(); return; }
     const a = ev.target.closest('[data-act]'); if (!a) return;
     if (a.dataset.act === 'print') { UI.printDlg(); }
     if (a.dataset.act === 'copyimg') KD.io.copyImage();
@@ -319,13 +319,13 @@ function hintFor(id) {
 
 /* ---------- okno drukowania ---------- */
 UI.printDlg = () => {
-  const o = Object.assign({ all: false, paper: 'a4', orient: 'auto', title: true, fit: true }, KD.prefs.printOpts || {});
+  const o = Object.assign({ all: false, paper: 'a4', orient: 'auto', title: true, fit: true, mono: false }, KD.prefs.printOpts || {});
   const m = UI.modal(`<div class="mh">🖨️ ${t('Drukuj', 'Print')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb exp pr"><div class="exp-prev"><div class="thumb"></div></div><div class="exp-opts"></div></div><div class="mf"><span class="hint">${t('W oknie drukowania możesz też wybrać „Zapisz jako PDF”.', 'In the print window you can also choose “Save as PDF”.')}</span><span class="sp"></span><button class="btn" data-close>${t('Anuluj', 'Cancel')}</button><button class="btn pri" data-act="go">🖨️ ${t('Drukuj', 'Print')}</button></div>`, 'wide');
   const draw = () => {
-    m.querySelector('.thumb').innerHTML = KD.pageSVG(KD.page(), { bg: '#ffffff', title: o.title ? KD.page().name : '' });
+    m.querySelector('.thumb').innerHTML = KD.pageSVG(KD.page(), { bg: '#ffffff', title: o.title ? KD.page().name : '', mono: o.mono, flat: o.mono });
     const seg = (k, list) => `<div class="seg">${list.map(([v, l]) => `<button class="${o[k] === v ? 'on' : ''}" data-o="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
     m.querySelector('.exp-opts').innerHTML = (KD.P.pages.length > 1 ? `<div class="fld"><span>${t('Co drukować', 'What to print')}</span>${seg('all', [[false, t('bieżąca strona', 'current page')], [true, t('wszystkie strony', 'all pages') + ` (${KD.P.pages.length})`]])}</div>` : '') +
-      `<div class="fld"><span>${t('Papier', 'Paper')}</span>${seg('paper', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter']])}</div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span>${seg('orient', [['auto', t('automatyczna', 'automatic')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]])}</div>` +
+      `<div class="fld"><span>${t('Kolory', 'Colours')}</span>${seg('mono', [[false, '🎨 ' + t('kolorowo', 'colour')], [true, '🖤 ' + t('oszczędzanie tuszu', 'ink saver')]])}<small class="hint">${o.mono ? t('Czarne linie i teksty, białe wypełnienia, nagłówki w białych ramkach – bez cieni i kolorowego tła.', 'Black lines and text, white fills, headers in white frames – no shadows or coloured backgrounds.') : t('Diagram w oryginalnych kolorach.', 'The diagram in its original colours.')}</small></div><div class="fld"><span>${t('Papier', 'Paper')}</span>${seg('paper', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter']])}</div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span>${seg('orient', [['auto', t('automatyczna', 'automatic')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]])}</div>` +
       `<label class="chk"><input type="checkbox" data-o="fit"${o.fit ? ' checked' : ''}> ${t('dopasuj do strony', 'fit to page')}</label><br><label class="chk"><input type="checkbox" data-o="title"${o.title ? ' checked' : ''}> ${t('tytuł na górze strony', 'title at the top')}</label>`;
   };
   m.addEventListener('click', ev => {
