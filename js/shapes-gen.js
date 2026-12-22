@@ -24,7 +24,7 @@ KD.shape('g.frame', {
 });
 KD.shape('g.image', {
   mod: 'gen', name: N('Obraz', 'Image'), w: 160, h: 120, noText: true, gloss: false, st: { fill: 'none', stroke: 'none', shadow: false },
-  draw: (n, st) => n.d.src ? `<image href="${esc(n.d.src)}" x="0" y="0" width="${n.w}" height="${n.h}" preserveAspectRatio="xMidYMid meet"/>` : `<rect width="${n.w}" height="${n.h}" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="5 4"/><text x="${n.w / 2}" y="${n.h / 2 + 5}" text-anchor="middle" font-size="13" fill="#64748b">🖼 ${esc(t('Obraz', 'Image'))}</text>`,
+  draw: (n, st) => KD.imgSrc(n.d.src) ? `<image href="${esc(n.d.src)}" x="0" y="0" width="${n.w}" height="${n.h}" preserveAspectRatio="xMidYMid meet"/>` : `<rect width="${n.w}" height="${n.h}" rx="8" fill="#f1f5f9" stroke="#94a3b8" stroke-dasharray="5 4"/><text x="${n.w / 2}" y="${n.h / 2 + 5}" text-anchor="middle" font-size="13" fill="#64748b">🖼 ${esc(t('Obraz', 'Image'))}</text>`,
 });
 
 KD.edgeType('g.arrow', { mod: 'gen', name: N('Strzałka', 'Arrow'), s: 'none', e: 'arrow' });

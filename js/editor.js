@@ -1,7 +1,7 @@
 /* KapiDiagram · edytor płótna: widok, zaznaczanie, przeciąganie, łączenie uchwytami, edycja tekstu, schowek, klawiatura */
 'use strict';
 (function () {
-const { t, esc, clamp, round, $, rectHit } = KD;
+const { t, esc, color, clamp, round, $, rectHit } = KD;
 const ED = KD.ed = { sel: new Set(), hover: null, drag: null, space: false, tool: 'select', guides: [], quick: null };
 let cv, world, over, gridR, stage;
 
@@ -45,7 +45,7 @@ function overlay() {
   const alt = KD.mod(pg).altView && KD.mod(pg).altView(pg);
   const hl = KD.mod(pg).highlight && KD.mod(pg).highlight();
   if (hl) {
-    const n = KD.node(hl.node); if (n) s += `<rect x="${n.x - 6}" y="${n.y - 6}" width="${n.w + 12}" height="${n.h + 12}" rx="10" class="ov-run"/>`;
+    const n = KD.geo(KD.node(hl.node)); if (n) s += `<rect x="${n.x - 6}" y="${n.y - 6}" width="${n.w + 12}" height="${n.h + 12}" rx="10" class="ov-run"/>`;
     const e = KD.edge(hl.edge); if (e) { const r = KD.route(e, pg, KD.edgeCache(pg)); if (r) s += `<path d="${KD.pathD(r)}" class="ov-runE"/>`; }
   }
   for (const e of ED.selEdges()) {
@@ -53,11 +53,11 @@ function overlay() {
     s += `<path d="${KD.pathD(r)}" class="ov-esel" style="stroke-width:${6 / z}px"/>`;
     if (!alt) {
       const a = r.pts[0], b = r.pts[r.pts.length - 1];
-      if (r.mode === 'orth' && ED.selEdges().length === 1) for (let i = 0; i < r.pts.length - 1; i++) { const p1 = r.pts[i], p2 = r.pts[i + 1]; const L = Math.abs(p1.x - p2.x) + Math.abs(p1.y - p2.y); if (L < 24 / z) continue; const hz = Math.abs(p1.y - p2.y) < 0.5; const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2; const w = (hz ? 18 : 8) / z, h = (hz ? 8 : 18) / z; s += `<rect x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}" rx="${4 / z}" class="ov-seg" data-h="sg:${i}:${e.id}" style="stroke-width:${1.2 / z}px;cursor:${hz ? 'ns-resize' : 'ew-resize'}"><title>${KD.t('Przeciągnij, aby przesunąć odcinek. Dwuklik – trasa automatyczna.', 'Drag to move the segment. Double-click – automatic route.')}</title></rect>`; }
-      s += `<circle cx="${a.x}" cy="${a.y}" r="${6 / z}" class="ov-ep" data-h="ep:s:${e.id}"/><circle cx="${b.x}" cy="${b.y}" r="${6 / z}" class="ov-ep" data-h="ep:t:${e.id}"/>`;
+      if (r.mode === 'orth' && ED.selEdges().length === 1) for (let i = 0; i < r.pts.length - 1; i++) { const p1 = r.pts[i], p2 = r.pts[i + 1]; const L = Math.abs(p1.x - p2.x) + Math.abs(p1.y - p2.y); if (L < 24 / z) continue; const hz = Math.abs(p1.y - p2.y) < 0.5; const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2; const w = (hz ? 18 : 8) / z, h = (hz ? 8 : 18) / z; s += `<rect x="${mx - w / 2}" y="${my - h / 2}" width="${w}" height="${h}" rx="${4 / z}" class="ov-seg" data-h="sg:${i}:${esc(e.id)}" style="stroke-width:${1.2 / z}px;cursor:${hz ? 'ns-resize' : 'ew-resize'}"><title>${KD.t('Przeciągnij, aby przesunąć odcinek. Dwuklik – trasa automatyczna.', 'Drag to move the segment. Double-click – automatic route.')}</title></rect>`; }
+      s += `<circle cx="${a.x}" cy="${a.y}" r="${6 / z}" class="ov-ep" data-h="ep:s:${esc(e.id)}"/><circle cx="${b.x}" cy="${b.y}" r="${6 / z}" class="ov-ep" data-h="ep:t:${esc(e.id)}"/>`;
     }
   }
-  const nodes = ED.selNodes();
+  const nodes = ED.selNodes().map(KD.geo);
   for (const n of nodes) {
     const S = KD.SH[n.type] || {}; const o = S.outer ? S.outer(n, pg) : n;
     s += `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" class="ov-sel" style="stroke-width:${1.5 / z}px"/>`;
@@ -66,11 +66,11 @@ function overlay() {
       const hs = 8 / z; const hx = [n.x, n.x + n.w / 2, n.x + n.w], hy = [n.y, n.y + n.h / 2, n.y + n.h];
       const dirs = S.auto && !S.container ? ['w', 'e'] : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
       const P = { nw: [0, 0], n: [1, 0], ne: [2, 0], e: [2, 1], se: [2, 2], s: [1, 2], sw: [0, 2], w: [0, 1] };
-      for (const d of dirs) { const [i, j] = P[d]; s += `<rect x="${hx[i] - hs / 2}" y="${hy[j] - hs / 2}" width="${hs}" height="${hs}" rx="${2 / z}" class="ov-h rs-${d}" data-h="rs:${d}:${n.id}" style="stroke-width:${1.2 / z}px"/>`; }
+      for (const d of dirs) { const [i, j] = P[d]; s += `<rect x="${hx[i] - hs / 2}" y="${hy[j] - hs / 2}" width="${hs}" height="${hs}" rx="${2 / z}" class="ov-h rs-${d}" data-h="rs:${d}:${esc(n.id)}" style="stroke-width:${1.2 / z}px"/>`; }
     }
   }
   // uchwyty łączenia na najechanym (lub jedynym zaznaczonym) węźle
-  const hn = ED.drag && (ED.drag.k === 'conn' || ED.drag.k === 'ep') ? null : (KD.node(ED.hover) || (nodes.length === 1 ? nodes[0] : null));
+  const hn = ED.drag && (ED.drag.k === 'conn' || ED.drag.k === 'ep') ? null : (KD.geo(KD.node(ED.hover)) || (nodes.length === 1 ? nodes[0] : null));
   if (hn && !alt && !hn.lock && !(KD.SH[hn.type] || {}).container) s += connHandles(hn, z);
   if (ED.drag && (ED.drag.k === 'conn' || ED.drag.k === 'ep')) {
     const d = ED.drag; if (d.target) s += `<rect x="${d.target.x - 4}" y="${d.target.y - 4}" width="${d.target.w + 8}" height="${d.target.h + 8}" rx="8" class="ov-tgt" style="stroke-width:${2.5 / z}px"/>`;
@@ -88,7 +88,7 @@ function connHandles(n, z) {
     if (S.lifeline && (side === 't' || side === 'b')) continue;
     if (S.outer && side === 'b') y = S.outer(n, KD.page()).y + S.outer(n, KD.page()).h + off * 0.6;
     const rot = { t: -90, r: 0, b: 90, l: 180 }[side];
-    s += `<g class="ov-cn" data-h="cn:${side}:${n.id}" transform="translate(${x},${y}) rotate(${rot}) scale(${1 / z})"><circle r="9" /><path d="M-3.5 -4.5L3 0L-3.5 4.5" /></g>`;
+    s += `<g class="ov-cn" data-h="cn:${side}:${esc(n.id)}" transform="translate(${x},${y}) rotate(${rot}) scale(${1 / z})"><circle r="9" /><path d="M-3.5 -4.5L3 0L-3.5 4.5" /></g>`;
   }
   return s;
 }
@@ -100,15 +100,15 @@ KD.renderSync = renderNow;
 function renderNow() {
   if (!cv) return; const pg = KD.page(); const v = pg.view; ED.prune();
   const dark = document.body.classList.contains('dark');
-  const paper = pg.opts.bg || (dark ? '#eef2f7' : '#ffffff');
+  const paper = color(pg.opts.bg) || (dark ? '#eef2f7' : '#ffffff');
   const alt = KD.mod(pg).altView && KD.mod(pg).altView(pg);
   world.innerHTML = alt ? alt(pg) : KD.drawWorld(pg, { bg: paper });
   const tr = `translate(${v.x},${v.y}) scale(${v.z})`; world.setAttribute('transform', tr); over.setAttribute('transform', tr);
   stage.classList.toggle('card-always', pg.opts.card === 'always');
   const gs = 20 * v.z; const pat = $('#kdGrid'); pat.setAttribute('width', gs); pat.setAttribute('height', gs); pat.setAttribute('x', v.x % gs); pat.setAttribute('y', v.y % gs);
   $('#kdGrid circle').setAttribute('cx', gs / 2); $('#kdGrid circle').setAttribute('cy', gs / 2); $('#kdGrid circle').setAttribute('r', Math.max(0.7, Math.min(1.4, v.z)));
-  gridR.style.display = pg.opts.grid ? '' : 'none'; cv.style.background = pg.opts.bg || '';
-  for (const id of ED.sel) { const el = world.querySelector(`[data-id="${id}"]`); if (el) el.classList.add('sel'); }
+  gridR.style.display = pg.opts.grid ? '' : 'none'; cv.style.background = color(pg.opts.bg);
+  for (const id of ED.sel) { const el = world.querySelector(`[data-id="${CSS.escape(id)}"]`); if (el) el.classList.add('sel'); }
   overlay(); KD.ui && KD.ui.status(); minimap();
   $('#banner').innerHTML = alt ? `👁 ${t('Podgląd w notacji Chena – edytujesz w kurzej stopce', 'Chen notation preview – edit in crow’s foot')} <button class="btn xs" data-act="crowView">${t('Wróć do edycji', 'Back to editing')}</button>` : '';
   $('#banner').style.display = alt ? '' : 'none';
@@ -241,7 +241,7 @@ ED.copy = (cut) => {
   if (cut) KD.change(() => removeIds(ids));
 };
 ED.paste = (offset = 24) => {
-  let C = KD.clip; try { C = C || JSON.parse(localStorage.getItem('kapidiagram.clip')); } catch (e) { }
+  let C = KD.clip; try { C = C || KD.cleanPage(JSON.parse(localStorage.getItem('kapidiagram.clip'))); } catch (e) { }
   if (!C || !C.nodes.length) return;
   const pg = KD.page(); const map = {};
   KD.change(() => {
@@ -268,7 +268,7 @@ function down(ev) {
   if (ev.button === 2) return;
   const h = ev.target.closest('[data-h]');
   if (h && !alt) {
-    const [k, a, id] = h.dataset.h.split(':');
+    const [, k, a, id] = /^(\w+):(\w+):([^]*)$/.exec(h.dataset.h);
     if (k === 'rs') { const n = KD.node(id); ED.drag = { k: 'rs', dir: a, n, o: { x: n.x, y: n.y, w: n.w, h: n.h }, p0: p, pushed: false }; capture(ev); return; }
     if (k === 'cn') { const n = KD.node(id); const sp = KD.sidePoint(n, a); ED.drag = { k: 'conn', n, side: a, from: sp, to: p, p0: p, target: null, moved: false }; capture(ev); KD.render(); return; }
     if (k === 'sg') { const e = KD.edge(id); const r = KD.route(e, pg, KD.edgeCache(pg)); if (r) { const p1 = r.pts[+a], p2 = r.pts[+a + 1]; const hz = Math.abs(p1.y - p2.y) < 0.5; if (ev.detail === 2) { KD.change(() => { delete e.mid; }); return; } ED.drag = { k: 'seg', e, ax: hz ? 'y' : 'x', v0: hz ? p1.y : p1.x, p0: p, pushed: false }; capture(ev); return; } }
@@ -307,7 +307,7 @@ function move(ev) {
   const d = ED.drag; const pg = KD.page(); const p = ED.toWorld(ev); const z = V().z;
   if (!d) {
     const nEl = ev.target.closest('.kd-n'); const hEl = ev.target.closest('.ov-cn');
-    const id = hEl ? hEl.dataset.h.split(':')[2] : nEl ? nEl.dataset.id : (ED.hover && KD.node(ED.hover) && rectHit(KD.node(ED.hover), p, 26 / z) ? ED.hover : null);
+    const id = hEl ? hEl.dataset.h.replace(/^\w+:\w+:/, '') : nEl ? nEl.dataset.id : (ED.hover && KD.node(ED.hover) && rectHit(KD.node(ED.hover), p, 26 / z) ? ED.hover : null);
     if (id !== ED.hover) { ED.hover = id; overlay(); }
     tip(ev); return;
   }

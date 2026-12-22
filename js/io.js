@@ -1,7 +1,7 @@
 /* KapiDiagram · eksport i import: obrazy, PDF, Office (DOCX, PPTX, VSDX), draw.io, GraphML, DOT, Mermaid, PlantUML, HTML, Markdown */
 'use strict';
 (function () {
-const { t, esc, xesc, makeZip, readZip, download, safeName, zlibDeflate, b64, unb64, inflateRaw } = KD;
+const { t, esc, xesc, num, color, one, md, fence, makeZip, readZip, download, safeName, zlibDeflate, b64, unb64, inflateRaw } = KD;
 const IO = KD.io = {};
 
 /* ============ RASTER ============ */
@@ -126,7 +126,7 @@ function plainLabel(n) {
 }
 IO.plainLabel = plainLabel;
 const geoOf = n => (KD.SH[n.type] || {}).geo || 'rect';
-const colors = n => { const st = KD.stOf(n); const ok = c => /^#[0-9a-f]{6}$/i.test(c || ''); return { fill: ok(st.fill) ? st.fill : n.type === 'er.entity' ? '#ffffff' : 'none', stroke: ok(st.stroke) ? st.stroke : '#475569', color: ok(st.color) ? st.color : '#1e293b', fs: st.fs || 13, bold: st.bold, italic: st.italic, dash: !!st.dash }; };
+const colors = n => { const st = KD.stOf(n); const ok = c => /^#[0-9a-f]{6}$/i.test(c || ''); return { fill: ok(st.fill) ? st.fill : n.type === 'er.entity' ? '#ffffff' : 'none', stroke: ok(st.stroke) ? st.stroke : '#475569', color: ok(st.color) ? st.color : '#1e293b', fs: num(st.fs, 13), bold: st.bold, italic: st.italic, dash: !!st.dash }; };
 function endsOf(e) { const E = KD.ET[e.type] || {}; return E.ends ? E.ends(e) : [e.d.se || E.s || 'none', e.d.ee || E.e || 'none']; }
 
 /* ============ draw.io ============ */
@@ -149,23 +149,23 @@ function toDrawio(pages) {
       if (html) style = 'verticalAlign=top;align=left;overflow=fill;html=1;whiteSpace=wrap;rounded=1;arcSize=4;';
       if (n.type.startsWith('net.')) style += 'verticalLabelPosition=bottom;verticalAlign=top;aspect=fixed;';
       style += `fillColor=${n.type === 'er.entity' || html ? '#ffffff' : c.fill};strokeColor=${c.stroke};fontColor=${c.color};fontSize=${c.fs};${c.bold || c.italic ? `fontStyle=${(c.bold ? 1 : 0) + (c.italic ? 2 : 0)};` : ''}${c.dash ? 'dashed=1;' : ''}`;
-      if (n.type === 'g.image' && n.d.src) style = `shape=image;html=1;verticalLabelPosition=bottom;verticalAlign=top;imageAspect=1;aspect=fixed;image=${n.d.src.replace(';base64', '')};`;
+      if (n.type === 'g.image' && n.d.src) style = `shape=image;html=1;verticalLabelPosition=bottom;verticalAlign=top;imageAspect=1;aspect=fixed;image=${KD.imgSrc(n.d.src).replace(';base64', '').replace(/[;"'<>\s]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase())};`;
       const val = html ? htmlLabel(n) : esc(plainLabel(n)).replace(/\n/g, '<br>');
       out.push(`        <mxCell id="${xesc(n.id)}" value="${xesc(val)}" style="${xesc(style)}" vertex="1" parent="1"><mxGeometry x="${Math.round(n.x)}" y="${Math.round(n.y)}" width="${Math.round(n.w)}" height="${Math.round(n.h)}" as="geometry"/></mxCell>`);
     }
     for (const e of pg.edges) {
       const st = KD.estOf(e); const E = KD.ET[e.type] || {}; const [s, en] = endsOf(e); const route = st.route || E.route || (KD.MOD[pg.module] || {}).route;
       const [ea, ef] = DIO_END[en] || DIO_END.none, [sa, sf] = DIO_END[s] || DIO_END.none;
-      const style = `${route === 'orth' ? 'edgeStyle=orthogonalEdgeStyle;rounded=1;' : route === 'curve' ? 'curved=1;' : ''}html=1;endArrow=${ea};endFill=${ef};startArrow=${sa};startFill=${sf};strokeColor=${/^#/.test(st.stroke) ? st.stroke : '#475569'};strokeWidth=${st.sw};${(st.dash || E.dash) ? 'dashed=1;' : ''}endSize=10;startSize=10;`;
+      const style = `${route === 'orth' ? 'edgeStyle=orthogonalEdgeStyle;rounded=1;' : route === 'curve' ? 'curved=1;' : ''}html=1;endArrow=${ea};endFill=${ef};startArrow=${sa};startFill=${sf};strokeColor=${st.stroke[0] === '#' ? st.stroke : '#475569'};strokeWidth=${st.sw};${(st.dash || E.dash) ? 'dashed=1;' : ''}endSize=10;startSize=10;`;
       out.push(`        <mxCell id="${xesc(e.id)}" value="${xesc(esc(e.text || ''))}" style="${xesc(style)}" edge="1" parent="1" source="${xesc(e.s.n)}" target="${xesc(e.t.n)}"><mxGeometry relative="1" as="geometry"/></mxCell>`);
       const L = E.endLabels ? E.endLabels(e) : [e.sl, e.tl];
-      L.forEach((v, k) => { if (v) out.push(`        <mxCell id="${xesc(e.id)}_${k ? 't' : 's'}" value="${xesc(v)}" style="edgeLabel;resizable=0;html=1;align=${k ? 'right' : 'left'};verticalAlign=bottom;" vertex="1" connectable="0" parent="${xesc(e.id)}"><mxGeometry x="${k ? 1 : -1}" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry></mxCell>`); });
+      L.forEach((v, k) => { if (v) out.push(`        <mxCell id="${xesc(e.id)}_${k ? 't' : 's'}" value="${xesc(esc(v))}" style="edgeLabel;resizable=0;html=1;align=${k ? 'right' : 'left'};verticalAlign=bottom;" vertex="1" connectable="0" parent="${xesc(e.id)}"><mxGeometry x="${k ? 1 : -1}" relative="1" as="geometry"><mxPoint as="offset"/></mxGeometry></mxCell>`); });
     }
     out.push('      </root>', '    </mxGraphModel>', '  </diagram>');
   });
   out.push('</mxfile>'); return out.join('\n') + '\n';
 }
-function stripHtml(s) { const d = document.createElement('div'); d.innerHTML = String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p)>/gi, '\n').replace(/<hr[^>]*>/gi, '\n'); return d.textContent.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); }
+function stripHtml(s) { const d = document.createElement('template'); d.innerHTML = String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p)>/gi, '\n').replace(/<hr[^>]*>/gi, '\n'); return d.content.textContent.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); }
 async function parseDrawio(src) {
   const doc = new DOMParser().parseFromString(src, 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('draw.io?');
   let diagrams = [...doc.getElementsByTagName('diagram')]; const pages = [];
@@ -174,13 +174,13 @@ async function parseDrawio(src) {
     let model = d.getElementsByTagName('mxGraphModel')[0];
     if (!model && d.textContent.trim()) { try { const raw = await inflateRaw(unb64(d.textContent.trim())); const xml = decodeURIComponent(new TextDecoder().decode(raw)); model = new DOMParser().parseFromString(xml, 'application/xml').documentElement; } catch (e) { continue; } }
     if (!model) continue;
-    const cells = [...model.getElementsByTagName('mxCell')]; const byId = {}; cells.forEach(c => { byId[c.getAttribute('id')] = c; });
+    const cells = [...model.getElementsByTagName('mxCell')]; const byId = Object.create(null); cells.forEach(c => { byId[c.getAttribute('id')] = c; });
     const styleOf = c => Object.fromEntries((c.getAttribute('style') || '').split(';').filter(Boolean).map(p => { const i = p.indexOf('='); return i < 0 ? [p, '1'] : [p.slice(0, i), p.slice(i + 1)]; }));
-    const abs = c => { const g = c.getElementsByTagName('mxGeometry')[0]; let x = +(g && g.getAttribute('x') || 0), y = +(g && g.getAttribute('y') || 0); let p = byId[c.getAttribute('parent')]; while (p && p.getAttribute('vertex') === '1') { const pg2 = p.getElementsByTagName('mxGeometry')[0]; x += +(pg2 && pg2.getAttribute('x') || 0); y += +(pg2 && pg2.getAttribute('y') || 0); p = byId[p.getAttribute('parent')]; } return { x, y, w: +(g && g.getAttribute('width') || 120), h: +(g && g.getAttribute('height') || 60) }; };
+    const abs = c => { const g = c.getElementsByTagName('mxGeometry')[0]; let x = +(g && g.getAttribute('x') || 0), y = +(g && g.getAttribute('y') || 0); let p = byId[c.getAttribute('parent')]; const been = new Set(); while (p && p.getAttribute('vertex') === '1' && !been.has(p)) { been.add(p); const pg2 = p.getElementsByTagName('mxGeometry')[0]; x += +(pg2 && pg2.getAttribute('x') || 0); y += +(pg2 && pg2.getAttribute('y') || 0); p = byId[p.getAttribute('parent')]; } return { x, y, w: +(g && g.getAttribute('width') || 120), h: +(g && g.getAttribute('height') || 60) }; };
     const all = cells.map(c => ({ c, s: styleOf(c) }));
     const umlish = all.some(x => /uml/i.test(x.s.shape || '')), flowish = all.some(x => 'rhombus' in x.s) && all.some(x => /parallelogram/.test(x.s.shape || '')), erish = all.some(x => /^ER/.test(x.s.endArrow || '') || x.s.shape === 'table');
     const pg = KD.newPage(erish ? 'er' : umlish ? 'uml' : flowish ? 'flow' : 'flow', d.getAttribute && d.getAttribute('name') || t('Import', 'Import'));
-    const map = {};
+    const map = Object.create(null);
     for (const { c, s } of all) {
       if (c.getAttribute('vertex') !== '1' || c.getAttribute('connectable') === '0' || 'edgeLabel' in s) continue;
       const g = abs(c); const shape = s.shape || ''; let type = 'g.rect';
@@ -215,14 +215,14 @@ async function parseDrawio(src) {
 const YSH = { rect: 'rectangle', round: 'roundrectangle', ellipse: 'ellipse', diamond: 'diamond', para: 'parallelogram', hex: 'hexagon', stadium: 'roundrectangle', tri: 'triangle', cyl: 'rectangle', note: 'rectangle', doc: 'rectangle' };
 function toGraphML(pg) {
   const L = ['<?xml version="1.0" encoding="UTF-8" standalone="no"?>', '<graphml xmlns="http://graphml.graphdrawing.org/xmlns" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:y="http://www.yworks.com/xml/graphml" xsi:schemaLocation="http://graphml.graphdrawing.org/xmlns http://www.yworks.com/xml/schema/graphml/1.1/ygraphml.xsd">', '  <key id="d0" for="node" yfiles.type="nodegraphics"/>', '  <key id="d1" for="edge" yfiles.type="edgegraphics"/>', '  <key id="d2" for="node" attr.name="label" attr.type="string"/>', '  <key id="d3" for="edge" attr.name="label" attr.type="string"/>', '  <key id="d4" for="node" attr.name="kd_type" attr.type="string"/>', `  <graph id="${xesc(pg.name)}" edgedefault="directed">`];
-  for (const n of pg.nodes) { const c = colors(n); const lbl = plainLabel(n); L.push(`    <node id="${xesc(n.id)}"><data key="d2">${xesc(lbl)}</data><data key="d4">${xesc(n.type)}</data><data key="d0"><y:ShapeNode><y:Geometry x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"/><y:Fill color="${c.fill === 'none' ? '#FFFFFF' : c.fill.toUpperCase()}" transparent="${c.fill === 'none'}"/><y:BorderStyle color="${c.stroke.toUpperCase()}" type="${c.dash ? 'dashed' : 'line'}" width="1.5"/><y:NodeLabel alignment="center" fontFamily="Dialog" fontSize="${c.fs}" fontStyle="${c.bold ? 'bold' : 'plain'}" textColor="${c.color.toUpperCase()}">${xesc(lbl)}</y:NodeLabel><y:Shape type="${YSH[geoOf(n)] || 'rectangle'}"/></y:ShapeNode></data></node>`); }
-  for (const e of pg.edges) { const st = KD.estOf(e); const [s, en] = endsOf(e); const ya = k => ({ arrow: 'standard', arrowS: 'standard', open: 'plain', tri: 'white_delta', dia: 'white_diamond', diaF: 'diamond', circ: 'transparent_circle', dot: 'circle', one: 'crows_foot_one_mandatory', zeroOne: 'crows_foot_one_optional', oneMany: 'crows_foot_many_mandatory', zeroMany: 'crows_foot_many_optional' })[k] || 'none'; L.push(`    <edge id="${xesc(e.id)}" source="${xesc(e.s.n)}" target="${xesc(e.t.n)}"><data key="d3">${xesc(e.text || '')}</data><data key="d1"><y:PolyLineEdge><y:LineStyle color="${(/^#/.test(st.stroke) ? st.stroke : '#475569').toUpperCase()}" type="${st.dash || (KD.ET[e.type] || {}).dash ? 'dashed' : 'line'}" width="${st.sw}"/><y:Arrows source="${ya(s)}" target="${ya(en)}"/>${e.text ? `<y:EdgeLabel>${xesc(e.text)}</y:EdgeLabel>` : ''}</y:PolyLineEdge></data></edge>`); }
+  for (let n of pg.nodes) { const c = colors(n); const lbl = plainLabel(n); n = KD.geo(n); L.push(`    <node id="${xesc(n.id)}"><data key="d2">${xesc(lbl)}</data><data key="d4">${xesc(n.type)}</data><data key="d0"><y:ShapeNode><y:Geometry x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"/><y:Fill color="${c.fill === 'none' ? '#FFFFFF' : c.fill.toUpperCase()}" transparent="${c.fill === 'none'}"/><y:BorderStyle color="${c.stroke.toUpperCase()}" type="${c.dash ? 'dashed' : 'line'}" width="1.5"/><y:NodeLabel alignment="center" fontFamily="Dialog" fontSize="${c.fs}" fontStyle="${c.bold ? 'bold' : 'plain'}" textColor="${c.color.toUpperCase()}">${xesc(lbl)}</y:NodeLabel><y:Shape type="${YSH[geoOf(n)] || 'rectangle'}"/></y:ShapeNode></data></node>`); }
+  for (const e of pg.edges) { const st = KD.estOf(e); const [s, en] = endsOf(e); const ya = k => ({ arrow: 'standard', arrowS: 'standard', open: 'plain', tri: 'white_delta', dia: 'white_diamond', diaF: 'diamond', circ: 'transparent_circle', dot: 'circle', one: 'crows_foot_one_mandatory', zeroOne: 'crows_foot_one_optional', oneMany: 'crows_foot_many_mandatory', zeroMany: 'crows_foot_many_optional' })[k] || 'none'; L.push(`    <edge id="${xesc(e.id)}" source="${xesc(e.s.n)}" target="${xesc(e.t.n)}"><data key="d3">${xesc(e.text || '')}</data><data key="d1"><y:PolyLineEdge><y:LineStyle color="${(st.stroke[0] === '#' ? st.stroke : '#475569').toUpperCase()}" type="${st.dash || (KD.ET[e.type] || {}).dash ? 'dashed' : 'line'}" width="${st.sw}"/><y:Arrows source="${ya(s)}" target="${ya(en)}"/>${e.text ? `<y:EdgeLabel>${xesc(e.text)}</y:EdgeLabel>` : ''}</y:PolyLineEdge></data></edge>`); }
   L.push('  </graph>', '</graphml>'); return L.join('\n') + '\n';
 }
 function parseGraphML(src) {
   const doc = new DOMParser().parseFromString(src, 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('GraphML?');
-  const keys = {}; for (const k of doc.getElementsByTagName('key')) keys[k.getAttribute('id')] = k.getAttribute('attr.name') || k.getAttribute('yfiles.type');
-  const pg = KD.newPage('flow', 'GraphML'); const map = {}; let hasGeo = false;
+  const keys = Object.create(null); for (const k of doc.getElementsByTagName('key')) keys[k.getAttribute('id')] = k.getAttribute('attr.name') || k.getAttribute('yfiles.type');
+  const pg = KD.newPage('flow', 'GraphML'); const map = Object.create(null); let hasGeo = false;
   for (const el of doc.getElementsByTagName('node')) {
     let label = '', type = null, geo = null, shape = '';
     for (const d of el.getElementsByTagName('data')) { const k = keys[d.getAttribute('key')]; if (k === 'label' || k === 'name') label = d.textContent.trim(); if (k === 'kd_type') type = d.textContent.trim(); }
@@ -242,10 +242,11 @@ function parseGraphML(src) {
 const DOT_SH = { rect: 'box', round: 'box', ellipse: 'ellipse', diamond: 'diamond', para: 'parallelogram', hex: 'hexagon', stadium: 'box', cyl: 'cylinder', note: 'note', doc: 'note', folder: 'folder', cube: 'box3d', tri: 'triangle' };
 function toDot(pg) {
   const q = s => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+  const rq = s => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/["{}|<>]/g, '\\$&').replace(/\n/g, '\\n'); // pole w kształcie „record”
   const L = [`digraph ${q(pg.name)} {`, `  graph [rankdir=${pg.module === 'er' ? 'LR' : 'TB'}, fontname="Arial", splines=${(KD.MOD[pg.module] || {}).route === 'orth' ? 'ortho' : 'true'}];`, '  node [fontname="Arial", fontsize=11, style="filled", fillcolor="#ffffff"];', '  edge [fontname="Arial", fontsize=10];'];
   for (const n of pg.nodes) {
     const c = colors(n); const id = 'n_' + n.id.replace(/\W/g, '');
-    if (n.type === 'er.entity' || /^uml\.(class|abstract|interface|enum)$/.test(n.type)) { const rec = n.type === 'er.entity' ? `{${n.text}|${(n.d.attrs || []).map(a => (a.pk ? 'PK ' : a.fk ? 'FK ' : '') + a.n + ' : ' + a.t).join('\\l')}\\l}` : `{${n.d.stereo ? '«' + n.d.stereo + '»\\n' : ''}${n.text}|${(n.d.attrs || []).join('\\l')}\\l|${(n.d.ops || []).join('\\l')}\\l}`; L.push(`  ${id} [shape=record, label="${rec.replace(/"/g, '\\"').replace(/[<>]/g, m => '\\' + m)}", fillcolor="${c.fill === 'none' ? '#ffffff' : c.fill}", color="${c.stroke}"];`); continue; }
+    if (n.type === 'er.entity' || /^uml\.(class|abstract|interface|enum)$/.test(n.type)) { const rec = n.type === 'er.entity' ? `{${rq(n.text)}|${(n.d.attrs || []).map(a => (a.pk ? 'PK ' : a.fk ? 'FK ' : '') + rq(a.n) + ' : ' + rq(a.t)).join('\\l')}\\l}` : `{${n.d.stereo ? '«' + rq(n.d.stereo) + '»\\n' : ''}${rq(n.text)}|${(n.d.attrs || []).map(rq).join('\\l')}\\l|${(n.d.ops || []).map(rq).join('\\l')}\\l}`; L.push(`  ${id} [shape=record, label="${rec}", fillcolor="${c.fill === 'none' ? '#ffffff' : c.fill}", color="${c.stroke}"];`); continue; }
     L.push(`  ${id} [label=${q(plainLabel(n))}, shape=${DOT_SH[geoOf(n)] || 'box'}${geoOf(n) === 'round' || geoOf(n) === 'stadium' ? ', style="filled,rounded"' : ''}, fillcolor="${c.fill === 'none' ? '#ffffff' : c.fill}", color="${c.stroke}", fontcolor="${c.color}", pos="${Math.round(n.x + n.w / 2)},${Math.round(-(n.y + n.h / 2))}!"];`);
   }
   const ar = k => ({ arrow: 'normal', arrowS: 'normal', open: 'vee', tri: 'onormal', dia: 'odiamond', diaF: 'diamond', circ: 'odot', dot: 'dot', one: 'teetee', zeroOne: 'teeodot', oneMany: 'crowtee', zeroMany: 'crowodot', none: 'none' })[k] || 'none';
@@ -253,10 +254,10 @@ function toDot(pg) {
   L.push('}'); return L.join('\n') + '\n';
 }
 function parseDot(src) {
-  const pg = KD.newPage('flow', 'Graphviz'); const map = {};
+  const pg = KD.newPage('flow', 'Graphviz'); const map = Object.create(null);
   const s = String(src).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|^\s*#[^\n]*/gm, '');
   const body = s.slice(s.indexOf('{') + 1, s.lastIndexOf('}'));
-  const attrs = str => { const o = {}; if (!str) return o; const rx = /(\w+)\s*=\s*("((?:[^"\\]|\\.)*)"|[^,\];\s]+)/g; let m; while ((m = rx.exec(str))) o[m[1]] = m[3] !== undefined ? m[3].replace(/\\n|\\l|\\r/g, '\n').replace(/\\"/g, '"').trim() : m[2]; return o; };
+  const attrs = str => { const o = {}; if (!str) return o; const rx = /(\w+)\s*=\s*("((?:[^"\\]|\\.)*)"|[^,\];\s]+)/g; let m; while ((m = rx.exec(str))) o[m[1]] = m[3] !== undefined ? m[3].replace(/\\([^])/g, (_, c) => (/[nlr]/.test(c) ? '\n' : c)).trim() : m[2]; return o; };
   const id = x => x.trim().replace(/^"|"$/g, '');
   const node = (nid, a = {}) => { nid = id(nid); if (!map[nid]) { const ty = { diamond: 'g.diamond', ellipse: 'g.ellipse', oval: 'g.ellipse', circle: 'g.circle', parallelogram: 'g.para', hexagon: 'g.hex', cylinder: 'g.cyl', note: 'g.note', box3d: 'g.rect', doublecircle: 'g.circle' }[a.shape] || 'g.round'; map[nid] = KD.newNode(ty, 0, 0, { text: nid }); pg.nodes.push(map[nid]); } if (a.label) map[nid].text = a.label; if (a.fillcolor && /^#[0-9a-f]{6}$/i.test(a.fillcolor)) map[nid].st.fill = a.fillcolor; return map[nid]; };
   const stmts = body.split(/;|\n/).map(x => x.trim()).filter(Boolean);
@@ -296,7 +297,7 @@ function toVsdx(pages) {
       const p0 = r.pts[0], p1 = r.pts[r.pts.length - 1]; const bx = X(p0.x), by = Y(p0.y), ex = X(p1.x), ey = Y(p1.y);
       const W1 = ex - bx, H1 = ey - by;
       const rows = r.pts.map((p, i) => `<Row T="${i ? 'LineTo' : 'MoveTo'}" IX="${i + 1}"><Cell N="X" V="${f(X(p.x) - bx)}"/><Cell N="Y" V="${f(Y(p.y) - by)}"/></Row>`).join('');
-      shapes.push(`<Shape ID="${id}" NameU="Connector.${id}" Name="Connector.${id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0"><Cell N="PinX" V="${f(bx + W1 / 2)}"/><Cell N="PinY" V="${f(by + H1 / 2)}"/><Cell N="Width" V="${f(W1)}"/><Cell N="Height" V="${f(H1)}"/><Cell N="LocPinX" V="${f(W1 / 2)}" F="Width*0.5"/><Cell N="LocPinY" V="${f(H1 / 2)}" F="Height*0.5"/><Cell N="BeginX" V="${f(bx)}"/><Cell N="BeginY" V="${f(by)}"/><Cell N="EndX" V="${f(ex)}"/><Cell N="EndY" V="${f(ey)}"/><Cell N="ObjType" V="2"/><Cell N="LineColor" V="${/^#/.test(st.stroke) ? st.stroke.toUpperCase() : '#475569'}"/><Cell N="LineWeight" V="0.01388888888888889"/>${st.dash || (KD.ET[e.type] || {}).dash ? '<Cell N="LinePattern" V="2"/>' : ''}<Cell N="TxtPinX" V="${f(W1 / 2)}" F="Width*0.5"/><Cell N="TxtPinY" V="${f(H1 / 2)}" F="Height*0.5"/><Cell N="TxtWidth" V="1.4"/><Cell N="TxtHeight" V="0.25"/><Cell N="TxtLocPinX" V="0.7" F="TxtWidth*0.5"/><Cell N="TxtLocPinY" V="0.125" F="TxtHeight*0.5"/><Cell N="TxtAngle" V="0" F="-Angle"/><Cell N="BeginArrow" V="${arrow(s)}"/><Cell N="EndArrow" V="${arrow(en)}"/><Cell N="EndArrowSize" V="2"/><Cell N="BeginArrowSize" V="2"/><Cell N="NoFill" V="1"/><Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>${rows}</Section>${e.text ? `<Text>${xesc(e.text)}</Text>` : ''}</Shape>`);
+      shapes.push(`<Shape ID="${id}" NameU="Connector.${id}" Name="Connector.${id}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0"><Cell N="PinX" V="${f(bx + W1 / 2)}"/><Cell N="PinY" V="${f(by + H1 / 2)}"/><Cell N="Width" V="${f(W1)}"/><Cell N="Height" V="${f(H1)}"/><Cell N="LocPinX" V="${f(W1 / 2)}" F="Width*0.5"/><Cell N="LocPinY" V="${f(H1 / 2)}" F="Height*0.5"/><Cell N="BeginX" V="${f(bx)}"/><Cell N="BeginY" V="${f(by)}"/><Cell N="EndX" V="${f(ex)}"/><Cell N="EndY" V="${f(ey)}"/><Cell N="ObjType" V="2"/><Cell N="LineColor" V="${st.stroke[0] === '#' ? st.stroke.toUpperCase() : '#475569'}"/><Cell N="LineWeight" V="0.01388888888888889"/>${st.dash || (KD.ET[e.type] || {}).dash ? '<Cell N="LinePattern" V="2"/>' : ''}<Cell N="TxtPinX" V="${f(W1 / 2)}" F="Width*0.5"/><Cell N="TxtPinY" V="${f(H1 / 2)}" F="Height*0.5"/><Cell N="TxtWidth" V="1.4"/><Cell N="TxtHeight" V="0.25"/><Cell N="TxtLocPinX" V="0.7" F="TxtWidth*0.5"/><Cell N="TxtLocPinY" V="0.125" F="TxtHeight*0.5"/><Cell N="TxtAngle" V="0" F="-Angle"/><Cell N="BeginArrow" V="${arrow(s)}"/><Cell N="EndArrow" V="${arrow(en)}"/><Cell N="EndArrowSize" V="2"/><Cell N="BeginArrowSize" V="2"/><Cell N="NoFill" V="1"/><Section N="Geometry" IX="0"><Cell N="NoFill" V="1"/>${rows}</Section>${e.text ? `<Text>${xesc(e.text)}</Text>` : ''}</Shape>`);
       connects.push(`<Connect FromSheet="${id}" FromCell="BeginX" FromPart="9" ToSheet="${ids[e.s.n]}" ToCell="PinX" ToPart="3"/><Connect FromSheet="${id}" FromCell="EndX" FromPart="12" ToSheet="${ids[e.t.n]}" ToCell="PinX" ToPart="3"/>`);
     }
     return { xml: `<?xml version="1.0" encoding="utf-8" standalone="yes"?><PageContents xmlns="${VNS}" xmlns:r="${RNS}" xml:space="preserve"><Shapes>${shapes.join('')}</Shapes>${connects.length ? `<Connects>${connects.join('')}</Connects>` : ''}</PageContents>`, W, H };
@@ -317,7 +318,7 @@ async function parseVsdx(buf) {
   const z = await readZip(buf); const dec = u => new TextDecoder().decode(u); const pages = [];
   const names = Object.keys(z).filter(n => /^visio\/pages\/page\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
   for (const nm of names) {
-    const doc = new DOMParser().parseFromString(dec(z[nm]), 'application/xml'); const pg = KD.newPage('flow', 'Visio ' + (pages.length + 1)); const map = {};
+    const doc = new DOMParser().parseFromString(dec(z[nm]), 'application/xml'); const pg = KD.newPage('flow', 'Visio ' + (pages.length + 1)); const map = Object.create(null);
     const cell = (s, n) => { const c = [...s.children].find(x => x.localName === 'Cell' && x.getAttribute('N') === n); return c ? parseFloat(c.getAttribute('V')) : null; };
     const shapes = [...doc.getElementsByTagName('Shape')].filter(s => s.parentElement && s.parentElement.parentElement && s.parentElement.parentElement.localName === 'PageContents');
     let maxY = 0; shapes.forEach(s => { const y = cell(s, 'PinY'), h = cell(s, 'Height'); if (y != null) maxY = Math.max(maxY, y + (h || 0) / 2); });
@@ -329,7 +330,7 @@ async function parseVsdx(buf) {
       const n = KD.newNode(ell ? 'g.ellipse' : 'g.rect', Math.round((px - w / 2) * 96), Math.round((maxY - py - h / 2) * 96), { w: Math.round(w * 96), h: Math.round(h * 96), text });
       map[s.getAttribute('ID')] = n; pg.nodes.push(n);
     }
-    const conns = {}; for (const c of doc.getElementsByTagName('Connect')) { const f = c.getAttribute('FromSheet'); (conns[f] = conns[f] || {})[/Begin/.test(c.getAttribute('FromCell')) ? 'a' : 'b'] = c.getAttribute('ToSheet'); }
+    const conns = Object.create(null); for (const c of doc.getElementsByTagName('Connect')) { const f = c.getAttribute('FromSheet'); (conns[f] = conns[f] || {})[/Begin/.test(c.getAttribute('FromCell')) ? 'a' : 'b'] = c.getAttribute('ToSheet'); }
     for (const [f, ab] of Object.entries(conns)) { const A = map[ab.a], B = map[ab.b]; if (!A || !B) continue; const s = shapes.find(x => x.getAttribute('ID') === f); const tx = s && [...s.children].find(x => x.localName === 'Text'); pg.edges.push(KD.newEdge('g.arrow', A.id, B.id, { text: tx ? tx.textContent.trim() : '' })); }
     if (pg.nodes.length) pages.push(pg);
   }
@@ -344,11 +345,11 @@ function plantumlOf(pg) {
   if (pg.module === 'flow') return flowPlantUML(pg);
   const L = ['@startuml']; const id = n => 'n_' + n.id.replace(/\W/g, '');
   for (const n of pg.nodes) L.push(`rectangle "${plainLabel(n).replace(/"/g, "'").replace(/\n/g, '\\n')}" as ${id(n)}`);
-  for (const e of pg.edges) { const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg); if (A && B) L.push(`${id(A)} ${(KD.ET[e.type] || {}).dash ? '..>' : endsOf(e)[1] === 'none' ? '--' : '-->'} ${id(B)}${e.text ? ' : ' + e.text : ''}`); }
+  for (const e of pg.edges) { const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg); if (A && B) L.push(`${id(A)} ${(KD.ET[e.type] || {}).dash ? '..>' : endsOf(e)[1] === 'none' ? '--' : '-->'} ${id(B)}${e.text ? ' : ' + one(e.text) : ''}`); }
   L.push('@enduml'); return L.join('\n') + '\n';
 }
 function flowPlantUML(pg) {
-  let ir; try { ir = KD.flowStructure(pg).ir; } catch (e) { return `@startuml\nnote "${e.message}" as N\n@enduml\n`; }
+  let ir; try { ir = KD.flowStructure(pg).ir; } catch (e) { return `@startuml\nnote "${one(e.message).replace(/"/g, "'")}" as N\n@enduml\n`; }
   const L = ['@startuml', 'start']; const q = s => String(s).replace(/\n/g, '\\n').replace(/;/g, ',');
   const cond = c => (c.neg ? `nie (${c.n.text})` : c.n.text);
   const B = (list, d) => { const ind = '  '.repeat(d); for (const s of list) { if (s.k === 'blk') { if (s.n.type === 'flow.io') L.push(`${ind}:${q(s.n.text)}/`); else if (s.n.type === 'flow.sub') L.push(`${ind}:${q(s.n.text)}|`); else if (s.n.type !== 'flow.conn') L.push(`${ind}:${q(s.n.text)};`); } else if (s.k === 'if') { L.push(`${ind}if (${q(cond(s.c))}) then (${t('tak', 'yes')})`); B(s.then, d + 1); if (s.else.length) { L.push(`${ind}else (${t('nie', 'no')})`); B(s.else, d + 1); } L.push(`${ind}endif`); } else if (s.k === 'while') { L.push(`${ind}while (${q(cond(s.c))}) is (${t('tak', 'yes')})`); B(s.body, d + 1); L.push(`${ind}endwhile (${t('nie', 'no')})`); } else if (s.k === 'dowhile') { L.push(`${ind}repeat`); B(s.body, d + 1); L.push(`${ind}repeat while (${q(cond(s.c))})`); } else if (s.k === 'end') L.push(`${ind}stop`); } };
@@ -366,18 +367,18 @@ function importMermaid(src) {
 function toHtml(pages) {
   const svgs = pages.map(pg => KD.pageSVG(pg, { bg: '#ffffff' }));
   return `<!DOCTYPE html>
-<html lang="${KD.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(KD.P.title)}</title>
+<html lang="${esc(KD.lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(KD.P.title)}</title>
 <style>body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#eef2ff;color:#1e293b}header{display:flex;gap:10px;align-items:center;padding:10px 16px;background:linear-gradient(90deg,#312e81,#4f46e5);color:#fff}header h1{font-size:18px;margin:0 12px 0 0}header button{border:0;border-radius:8px;padding:6px 12px;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;font:inherit}header button.on{background:#fff;color:#312e81}#view{position:absolute;top:52px;bottom:30px;left:0;right:0;overflow:hidden;cursor:grab}#view svg{position:absolute;transform-origin:0 0;box-shadow:0 6px 30px rgba(15,23,42,.15);border-radius:10px}footer{position:fixed;bottom:0;left:0;right:0;height:30px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#64748b}</style></head>
 <body><header><h1>${esc(KD.P.title)}</h1>${pages.length > 1 ? pages.map((p, i) => `<button data-i="${i}"${i ? '' : ' class="on"'}>${esc(p.name)}</button>`).join('') : ''}<span style="flex:1"></span><button id="fit">⤢</button></header><div id="view"></div><footer>${esc(t('Utworzono w KapiDiagram', 'Made with KapiDiagram'))} · © 2026 CappySoft.pl · ${esc(t('kółko myszy – powiększenie, przeciąganie – przesuwanie', 'wheel – zoom, drag – pan'))}</footer>
-<script>const S=${JSON.stringify(svgs)};const v=document.getElementById('view');let z=1,x=0,y=0,cur=0,el;function show(i){cur=i;v.innerHTML=S[i];el=v.firstElementChild;fit();document.querySelectorAll('header button[data-i]').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));}function ap(){el.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';}function fit(){const w=+el.getAttribute('width'),h=+el.getAttribute('height');z=Math.min((v.clientWidth-40)/w,(v.clientHeight-40)/h,1.5);x=(v.clientWidth-w*z)/2;y=(v.clientHeight-h*z)/2;ap();}v.addEventListener('wheel',e=>{e.preventDefault();const k=Math.exp(-e.deltaY*0.0015),r=v.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;x=mx-(mx-x)*k;y=my-(my-y)*k;z*=k;ap();},{passive:false});let d=null;v.addEventListener('pointerdown',e=>{d={sx:e.clientX,sy:e.clientY,x,y};v.setPointerCapture(e.pointerId);});v.addEventListener('pointermove',e=>{if(!d)return;x=d.x+e.clientX-d.sx;y=d.y+e.clientY-d.sy;ap();});v.addEventListener('pointerup',()=>{d=null;});document.querySelectorAll('header button[data-i]').forEach(b=>b.onclick=()=>show(+b.dataset.i));document.getElementById('fit').onclick=fit;addEventListener('resize',fit);show(0);</script></body></html>
+<script>const S=${JSON.stringify(svgs).replace(/</g, '\\u003c')};const v=document.getElementById('view');let z=1,x=0,y=0,cur=0,el;function show(i){cur=i;v.innerHTML=S[i];el=v.firstElementChild;fit();document.querySelectorAll('header button[data-i]').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));}function ap(){el.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';}function fit(){const w=+el.getAttribute('width'),h=+el.getAttribute('height');z=Math.min((v.clientWidth-40)/w,(v.clientHeight-40)/h,1.5);x=(v.clientWidth-w*z)/2;y=(v.clientHeight-h*z)/2;ap();}v.addEventListener('wheel',e=>{e.preventDefault();const k=Math.exp(-e.deltaY*0.0015),r=v.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;x=mx-(mx-x)*k;y=my-(my-y)*k;z*=k;ap();},{passive:false});let d=null;v.addEventListener('pointerdown',e=>{d={sx:e.clientX,sy:e.clientY,x,y};v.setPointerCapture(e.pointerId);});v.addEventListener('pointermove',e=>{if(!d)return;x=d.x+e.clientX-d.sx;y=d.y+e.clientY-d.sy;ap();});v.addEventListener('pointerup',()=>{d=null;});document.querySelectorAll('header button[data-i]').forEach(b=>b.onclick=()=>show(+b.dataset.i));document.getElementById('fit').onclick=fit;addEventListener('resize',fit);show(0);</script></body></html>
 `;
 }
 function toMarkdown(pages) {
-  const L = [`# ${KD.P.title}`, '', `> ${t('Wygenerowano w KapiDiagram', 'Generated by KapiDiagram')} · © 2026 CappySoft.pl`, ''];
+  const L = [`# ${md(KD.P.title)}`, '', `> ${t('Wygenerowano w KapiDiagram', 'Generated by KapiDiagram')} · © 2026 CappySoft.pl`, ''];
   for (const pg of pages) {
-    L.push(`## ${pg.name}`, '', '```mermaid', mermaidOf(pg).trim(), '```', '');
-    if (pg.module === 'er') { for (const n of pg.nodes.filter(n => n.type === 'er.entity')) { L.push(`### ${n.text}`, '', `| ${t('Kolumna', 'Column')} | ${t('Typ', 'Type')} | ${t('Klucz', 'Key')} | NULL |`, '|---|---|---|---|'); (n.d.attrs || []).forEach(a => L.push(`| ${a.n} | ${a.t} | ${[a.pk && 'PK', a.fk && 'FK', a.uq && 'UQ'].filter(Boolean).join(', ')} | ${a.nn || a.pk ? 'NOT NULL' : ''} |`)); L.push(''); } }
-    if (pg.module === 'flow') L.push(`### ${t('Pseudokod', 'Pseudocode')}`, '', '```', KD.flowCode(pg, 'pseudo').trim(), '```', '');
+    L.push(`## ${md(pg.name)}`, '', fence(mermaidOf(pg).trim(), 'mermaid'), '');
+    if (pg.module === 'er') { for (const n of pg.nodes.filter(n => n.type === 'er.entity')) { L.push(`### ${md(n.text)}`, '', `| ${t('Kolumna', 'Column')} | ${t('Typ', 'Type')} | ${t('Klucz', 'Key')} | NULL |`, '|---|---|---|---|'); (n.d.attrs || []).forEach(a => L.push(`| ${md(a.n)} | ${md(a.t)} | ${[a.pk && 'PK', a.fk && 'FK', a.uq && 'UQ'].filter(Boolean).join(', ')} | ${a.nn || a.pk ? 'NOT NULL' : ''} |`)); L.push(''); } }
+    if (pg.module === 'flow') L.push(`### ${t('Pseudokod', 'Pseudocode')}`, '', fence(KD.flowCode(pg, 'pseudo').trim()), '');
     if (pg.module === 'net') { const md = KD.MOD.net.exports.find(x => x.id === 'net-md').run(pg).split('\n').slice(2).join('\n'); L.push(md, ''); }
   }
   return L.join('\n');
@@ -451,6 +452,7 @@ IO.pasteText = (txt, name) => {
 };
 /** dodanie stron z importu (pusta bieżąca strona zostaje zastąpiona) */
 IO.addPages = (pages, src) => {
+  pages = pages.map(KD.cleanPage).filter(Boolean); if (!pages.length) return;
   KD.pushHist();
   const cur = KD.page(); let idx = KD.P.cur;
   pages.forEach((pg, i) => {

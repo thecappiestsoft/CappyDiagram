@@ -5,7 +5,8 @@ const { t, esc, $, $$ } = KD;
 const UI = KD.ui = {};
 
 /* ---------- preferencje ---------- */
-KD.prefs = (() => { try { return JSON.parse(localStorage.getItem('kapidiagram.prefs')) || {}; } catch (e) { return {}; } })();
+const STR = v => typeof v === 'string', PREFS = { dialect: ['mysql', 'pg', 'sqlite', 'mssql'], flowLang: ['pseudo', 'py', 'cpp', 'cs', 'java', 'js'], umlLang: ['cs', 'java', 'py', 'cpp', 'ts', 'php'], flowInput: STR, netCalc: STR, palQ: STR, lastExport: STR, palClosed: {}, runSpeed: v => v >= 1 && v <= 10 && typeof v !== 'object', expOpts: KD.OUT_OPTS, printOpts: KD.OUT_OPTS };
+KD.prefs = (() => { try { return KD.cleanPrefs(JSON.parse(localStorage.getItem('kapidiagram.prefs')), PREFS); } catch (e) { return {}; } })();
 KD.savePrefs = () => { try { localStorage.setItem('kapidiagram.prefs', JSON.stringify(KD.prefs)); } catch (e) { } };
 
 /* ---------- ikony kształtów ---------- */
@@ -27,7 +28,7 @@ const KW = {
   code: /\b(public|private|protected|internal|static|abstract|virtual|override|class|interface|enum|struct|extends|implements|import|from|using|namespace|return|void|new|this|self|def|pass|if|else|elif|while|for|do|in|and|or|not|true|false|True|False|None|null|int|double|float|bool|boolean|string|String|var|let|const|function|export|throw|try|catch|include|cout|cin|endl|std|print|input|console|Scanner|Math|program|koniec|jeżeli|jezeli|to|wypisz|wczytaj|dopóki|wykonuj|powtarzaj|w|przeciwnym|razie|mod|div|lub|nie|i|then|end|repeat|read|write)\b/g,
 };
 KD.hl = (code, lang) => {
-  const src = esc(code); const toks = [];
+  const src = esc(code).replace(/&#39;/g, "'"); const toks = []; // apostrof w treści elementu jest bezpieczny, a jest potrzebny do rozpoznania tekstów
   const keep = (s, cls) => { toks.push(`<span class="${cls}">${s}</span>`); return `\u0001${toks.length - 1}\u0002`; };
   let s = src.replace(/(--[^\n]*|\/\/[^\n]*|#(?!include)[^\n]*)/g, m => keep(m, 'c-com'));
   s = s.replace(/(&quot;.*?&quot;|'[^'\n]*'|„[^”\n]*”)/g, m => keep(m, 'c-str'));
@@ -295,7 +296,7 @@ UI.exportDlg = (sel) => {
     else prev.innerHTML = `<div class="thumb">${KD.pageSVG(pg, { bg: o.transparent && /png|webp|svg/.test(cur.id) ? '' : '#ffffff', title: o.title ? pg.name : '', mono: cur.id === 'pdf' && o.mono, flat: cur.id === 'pdf' && o.mono })}</div>`;
     const op = cur.opts || [];
     m.querySelector('.exp-opts').innerHTML = (op.includes('scale') ? `<div class="fld"><span>${t('Rozdzielczość', 'Resolution')}</span><div class="seg">${[1, 2, 3, 4].map(s => `<button class="${o.scale === s ? 'on' : ''}" data-o="scale" data-v="${s}">${s}×</button>`).join('')}</div></div>` : '') +
-      (op.includes('quality') ? `<label class="fld">${t('Jakość', 'Quality')} ${Math.round(o.quality * 100)}%<input type="range" min="0.5" max="1" step="0.02" value="${o.quality}" data-o="quality"></label>` : '') +
+      (op.includes('quality') ? `<label class="fld">${t('Jakość', 'Quality')} ${Math.round(o.quality * 100)}%<input type="range" min="0.5" max="1" step="0.02" value="${esc(o.quality)}" data-o="quality"></label>` : '') +
       (op.includes('paper') ? `<div class="fld"><span>${t('Kolory', 'Colours')}</span>${seg('mono', [[false, '🎨 ' + t('kolorowo', 'colour')], [true, '🖤 ' + t('oszczędzanie tuszu', 'ink saver')]])}<small class="hint">${o.mono ? t('Czarne linie i teksty, białe wypełnienia, nagłówki w ramkach – bez cieni i tła.', 'Black lines and text, white fills, framed headers – no shadows or backgrounds.') : t('Diagram w oryginalnych kolorach.', 'The diagram in its original colours.')}</small></div><div class="fld"><span>${t('Papier', 'Paper')}</span><div class="seg">${[['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter'], ['fit', t('dopasuj', 'fit')]].map(([v, l]) => `<button class="${o.paper === v ? 'on' : ''}" data-o="paper" data-v="${v}">${l}</button>`).join('')}</div></div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span><div class="seg">${[['auto', t('auto', 'auto')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]].map(([v, l]) => `<button class="${o.orient === v ? 'on' : ''}" data-o="orient" data-v="${v}">${l}</button>`).join('')}</div></div>` : '') +
       (op.includes('transparent') ? `<label class="chk"><input type="checkbox" data-o="transparent"${o.transparent ? ' checked' : ''}> ${t('przezroczyste tło', 'transparent background')}</label>` : '') +
       (op.includes('title') ? `<label class="chk"><input type="checkbox" data-o="title"${o.title ? ' checked' : ''}> ${t('dodaj tytuł strony', 'add page title')}</label>` : '') +
@@ -352,7 +353,7 @@ UI.start = (first) => {
   const m = UI.modal(`<div class="start"><div class="st-hero"><div class="st-logo">${KD.LOGO(64)}</div><div><h1>KapiDiagram</h1><p>${t('Projektuj bazy danych, diagramy UML, schematy blokowe i sieci komputerowe – prosto i kolorowo.', 'Design databases, UML diagrams, flowcharts and computer networks – simply and colourfully.')}</p></div>${first ? '' : '<button class="btn xs ghost st-x" data-close>✕</button>'}</div>
 <div class="st-sec">${t('Nowy diagram albo gotowy przykład', 'New diagram or a ready example')}</div><div class="st-mods">${mods.map(md => `<div class="st-col" style="--mc:${md.color}"><button class="st-mod" data-new="${md.id}"><span class="sm-ic">${md.icon}</span><b>${esc(md.name())}</b><span>${esc(md.desc())}</span><em>＋ ${t('Pusty diagram', 'Blank diagram')}</em></button><div class="st-tpls">${(md.templates || []).map(tp => `<button class="st-tpl" data-tpl="${md.id}:${tp.id}"><span>${md.icon}</span>${esc(tp.name())}</button>`).join('')}</div></div>`).join('')}</div>
 <div class="st-row"><button class="btn" data-act="open">📂 ${t('Otwórz plik…', 'Open file…')}</button><button class="btn" data-act="import">📥 ${t('Importuj (draw.io, Visio, Mermaid, SQL…)', 'Import (draw.io, Visio, Mermaid, SQL…)')}</button>${KD.app.hasAutosave() && first ? `<button class="btn pri" data-act="continue">↩ ${t('Wróć do ostatniej pracy', 'Continue last work')}</button>` : ''}</div>
-${recent.length ? `<div class="st-sec">${t('Ostatnie projekty', 'Recent projects')}</div><div class="st-recent">${recent.map((r, i) => `<button data-recent="${i}"><b>${esc(r.title)}</b><span>${esc(new Date(r.at).toLocaleString(KD.lang === 'en' ? 'en-GB' : 'pl-PL'))} · ${r.pages} ${t('str.', 'p.')}</span></button>`).join('')}</div>` : ''}
+${recent.length ? `<div class="st-sec">${t('Ostatnie projekty', 'Recent projects')}</div><div class="st-recent">${recent.map((r, i) => `<button data-recent="${i}"><b>${esc(r.title)}</b><span>${esc(new Date(r.at).toLocaleString(KD.lang === 'en' ? 'en-GB' : 'pl-PL'))} · ${esc(r.pages)} ${t('str.', 'p.')}</span></button>`).join('')}</div>` : ''}
 <div class="st-foot">© 2026 CappySoft.pl</div></div>`, 'startm' + (first ? ' sticky' : ''));
   m.addEventListener('click', ev => {
     const n = ev.target.closest('[data-new]'); if (n) { UI.closeModal(); KD.app.newProject(n.dataset.new); return; }

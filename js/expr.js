@@ -2,13 +2,14 @@
 'use strict';
 (function () {
 const { t } = KD;
-const KW = { mod: '%', div: 'div', and: '&&', or: '||', not: '!', i: '&&', oraz: '&&', lub: '||', nie: '!', xor: 'xor' };
-const CONST = { true: true, false: false, prawda: true, 'fałsz': false, falsz: false, pi: Math.PI };
-const FN = {
+const dict = o => Object.assign(Object.create(null), o); // słownik bez pól wbudowanych
+const KW = dict({ mod: '%', div: 'div', and: '&&', or: '||', not: '!', i: '&&', oraz: '&&', lub: '||', nie: '!', xor: 'xor' });
+const CONST = dict({ true: true, false: false, prawda: true, 'fałsz': false, falsz: false, pi: Math.PI });
+const FN = dict({
   sqrt: Math.sqrt, pierwiastek: Math.sqrt, pierw: Math.sqrt, abs: Math.abs, floor: Math.floor, podloga: Math.floor, ceil: Math.ceil, sufit: Math.ceil, round: Math.round, zaokr: Math.round,
   min: Math.min, max: Math.max, int: x => Math.trunc(x), całkowita: x => Math.trunc(x), sin: Math.sin, cos: Math.cos, pow: Math.pow, potega: Math.pow, len: x => String(x == null ? '' : (Array.isArray(x) ? x.length : x)).length && (Array.isArray(x) ? x.length : String(x).length), dl: x => (Array.isArray(x) ? x.length : String(x).length),
   random: (a, b) => (b === undefined ? Math.floor(Math.random() * a) : a + Math.floor(Math.random() * (b - a + 1))), losuj: (a, b) => (b === undefined ? Math.floor(Math.random() * a) : a + Math.floor(Math.random() * (b - a + 1))),
-};
+});
 function lex(src) {
   const T = []; const s = String(src); let i = 0;
   while (i < s.length) {

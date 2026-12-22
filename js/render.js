@@ -1,7 +1,7 @@
 /* KapiDiagram · rysowanie: kształty, prowadzenie połączeń, zakończenia linii, cała strona jako SVG */
 'use strict';
 (function () {
-const { esc, wrap, measure, FONT, MONO, polyAt, clamp, dist } = KD;
+const { esc, num, color, wrap, measure, FONT, MONO, polyAt, clamp, dist } = KD;
 
 /* ---------- geometria kształtów (współrzędne względne 0..w, 0..h) ---------- */
 const GEO = {
@@ -44,7 +44,7 @@ const TEXTBOX = {
   tri: (w, h) => ({ x: w * 0.25, y: h * 0.45, w: w * 0.5, h: h * 0.5 }),
   cloud: (w, h) => ({ x: w * 0.18, y: h * 0.25, w: w * 0.64, h: h * 0.5 }),
 };
-KD.textBox = n => { const S = KD.SH[n.type] || {}; if (S.textBox) return S.textBox(n); const f = TEXTBOX[S.geo]; return f ? f(n.w, n.h) : { x: 6, y: 4, w: n.w - 12, h: n.h - 8 }; };
+KD.textBox = n => { n = KD.geo(n); const S = KD.SH[n.type] || {}; if (S.textBox) return S.textBox(n); const f = TEXTBOX[S.geo]; return f ? f(n.w, n.h) : { x: 6, y: 4, w: n.w - 12, h: n.h - 8 }; };
 
 /** tekst w prostokącie (z łamaniem) */
 function textBlock(text, box, st, opts = {}) {
@@ -61,6 +61,7 @@ KD.textBlock = textBlock;
 
 /** rysunek węzła (bez transformacji – w <g transform=translate>) */
 function drawNodeInner(n, o = {}) {
+  n = KD.geo(n);
   const S = KD.SH[n.type]; const st = KD.stOf(n);
   if (S.draw) return S.draw(n, st, o);
   const d = GEO[S.geo] ? GEO[S.geo](n.w, n.h, st.r) : GEO.rect(n.w, n.h);
@@ -72,7 +73,7 @@ function drawNodeInner(n, o = {}) {
   return s;
 }
 KD.drawNodeInner = drawNodeInner;
-KD.drawNode = (n, o = {}) => { const st = KD.stOf(n); return `<g class="kd-n${(KD.SH[n.type] || {}).container ? ' kd-cont' : ''}" data-id="${n.id}" transform="translate(${n.x},${n.y})"${st.op < 1 ? ` opacity="${st.op}"` : ''}>${drawNodeInner(n, o)}</g>`; };
+KD.drawNode = (n, o = {}) => { n = KD.geo(n); const st = KD.stOf(n); return `<g class="kd-n${(KD.SH[n.type] || {}).container ? ' kd-cont' : ''}" data-id="${esc(n.id)}" transform="translate(${n.x},${n.y})"${st.op < 1 ? ` opacity="${st.op}"` : ''}>${drawNodeInner(n, o)}</g>`; };
 
 /* ---------- punkty zaczepienia ---------- */
 function boundary(n, tx, ty) {
@@ -164,7 +165,7 @@ const OPP = { t: 'b', b: 't', l: 'r', r: 'l' };
 const boxy = n => { const S = KD.SH[n.type] || {}; const g = S.anchorGeo || S.geo || 'rect'; return !S.port && ['rect', 'round', 'folder', 'note', 'doc', 'frame', 'cyl', 'stadium', 'cube'].includes(g); };
 /** trasa połączenia: tablica punktów */
 function route(e, pg, cache) {
-  const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg); if (!A || !B) return null;
+  const A = KD.geo(KD.node(e.s.n, pg)), B = e.s.n === e.t.n ? A : KD.geo(KD.node(e.t.n, pg)); if (!A || !B) return null;
   const ET = KD.ET[e.type] || {}; const st = KD.estOf(e);
   const mode = st.route || ET.route || (KD.MOD[pg.module] || {}).route || 'orth';
   const off = (cache && cache.off[e.id]) || 0;
@@ -330,11 +331,11 @@ function labelBox(text, x, y, st, bg, cls = 'kd-lbl') {
 KD.labelBox = labelBox;
 function drawEdge(e, pg, o = {}) {
   const r = route(e, pg, o.cache); if (!r || !r.pts) return '';
-  const ET = KD.ET[e.type] || {}; const st = KD.estOf(e); const bg = o.bg || '#ffffff';
+  const ET = KD.ET[e.type] || {}; const st = KD.estOf(e); const bg = color(o.bg, '#ffffff');
   const d = pathD(r); const us = endDir(r, 's'), ut = endDir(r, 't');
   const dash = st.dash || (ET.dash ? '7 5' : '');
   let ends = ET.ends ? ET.ends(e) : [e.d.se || ET.s, e.d.ee || ET.e];
-  let s = `<g class="kd-e" data-id="${e.id}"><path d="${d}" class="kd-hit" fill="none" stroke="transparent" stroke-width="14"/>`;
+  let s = `<g class="kd-e" data-id="${esc(e.id)}"><path d="${d}" class="kd-hit" fill="none" stroke="transparent" stroke-width="14"/>`;
   s += `<path d="${d}" fill="none" stroke="${st.stroke}" stroke-width="${st.sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linejoin="round"/>`;
   s += deco(ends[0], r.pts[0], us, st.stroke, bg, st.sw) + deco(ends[1], r.pts[r.pts.length - 1], ut, st.stroke, bg, st.sw);
   let mid = r.mode === 'curve' ? bez(r, 0.5) : polyAt(r.pts, 0.5);
@@ -361,7 +362,7 @@ KD.drawWorld = (pg, o = {}) => {
 };
 /** granice treści strony (z marginesem na etykiety) */
 KD.pageBounds = pg => {
-  const b = KD.bboxOf(pg.nodes.map(n => { const S = KD.SH[n.type] || {}; return S.outer ? S.outer(n, pg) : n; })); if (!pg.nodes.length) return { x: 0, y: 0, w: 400, h: 300 };
+  const b = KD.bboxOf(pg.nodes.map(n => { n = KD.geo(n); const S = KD.SH[n.type] || {}; return S.outer ? S.outer(n, pg) : n; })); if (!pg.nodes.length) return { x: 0, y: 0, w: 400, h: 300 };
   let x1 = b.x, y1 = b.y, x2 = b.x + b.w, y2 = b.y + b.h; const cache = edgeCache(pg);
   for (const e of pg.edges) { const r = route(e, pg, cache); if (!r) continue; for (const p of r.pts.concat(r.c || [])) { x1 = Math.min(x1, p.x - 30); y1 = Math.min(y1, p.y - 20); x2 = Math.max(x2, p.x + 30); y2 = Math.max(y2, p.y + 20); } }
   return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
@@ -411,7 +412,7 @@ KD.inkSave = svg => {
 KD.pageSVG = (pg, o = {}) => {
   if (o.mono) { const { mono, ...rest } = o; return KD.inkSave(KD.pageSVG(pg, rest)); }
   const pad = o.pad == null ? 24 : o.pad; const b = KD.pageBounds(pg); const titleH = o.title ? 40 : 0;
-  const W = Math.ceil(b.w + pad * 2), H = Math.ceil(b.h + pad * 2 + titleH); const bg = o.bg === undefined ? '#ffffff' : o.bg;
+  const W = Math.ceil(b.w + pad * 2), H = Math.ceil(b.h + pad * 2 + titleH); const bg = o.bg === undefined ? '#ffffff' : color(o.bg);
   const sc = o.scale || 1;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W * sc}" height="${H * sc}" viewBox="0 0 ${W} ${H}" font-family="${esc(FONT)}">${KD.defs(false)}${bg ? `<rect width="${W}" height="${H}" fill="${bg}"/>` : ''}${o.title ? `<text x="${pad}" y="${pad + 14}" font-size="18" font-weight="700" fill="#1e293b">${esc(o.title)}</text>` : ''}<g transform="translate(${fmt(pad - b.x)},${fmt(pad - b.y + titleH)})">${KD.drawWorld(pg, { bg: bg || '#ffffff', showCard: o.showCard, flat: o.flat })}</g></svg>`;
 };

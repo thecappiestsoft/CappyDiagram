@@ -1,7 +1,7 @@
 /* KapiDiagram · moduł schematów blokowych: klocki, sprawdzanie, uruchamianie krok po kroku, kod w 6 językach */
 'use strict';
 (function () {
-const { t, esc } = KD;
+const { t, esc, one } = KD;
 const X = () => KD.X;
 const N = (pl, en) => () => t(pl, en);
 
@@ -35,7 +35,7 @@ function graph(pg) {
   const out = {}, inc = {}; nodes.forEach(n => { out[n.id] = []; inc[n.id] = []; });
   edges.forEach(e => { out[e.s.n].push(e); inc[e.t.n].push(e); });
   // łączniki o tej samej etykiecie są „połączone”
-  const conn = {}; nodes.filter(n => n.type === 'flow.conn').forEach(n => { const k = n.text.trim().toUpperCase(); (conn[k] = conn[k] || []).push(n); });
+  const conn = Object.create(null); nodes.filter(n => n.type === 'flow.conn').forEach(n => { const k = n.text.trim().toUpperCase(); (conn[k] = conn[k] || []).push(n); });
   const terms = nodes.filter(n => n.type === 'flow.term');
   let start = terms.find(n => isStartText(n.text) && !inc[n.id].length) || terms.find(n => !inc[n.id].length && out[n.id].length) || null;
   const next = id => {
@@ -172,7 +172,7 @@ function genCode(pg, L) {
       W(d, L === 'pseudo' ? `${lhs} ← ${rhs}` : L === 'py' ? `${lhs} = ${rhs}` : `${lhs} = ${rhs};`);
     }
   }
-  const cmt = s => (L === 'py' ? '# ' : L === 'pseudo' ? '// ' : '// ') + String(s).replace(/\n/g, ' ');
+  const cmt = s => (L === 'py' ? '# ' : L === 'pseudo' ? '// ' : '// ') + one(s);
   function body(list, d) {
     if (!list.length) { if (L === 'py') W(d, 'pass'); return; }
     for (const s of list) {
@@ -210,7 +210,7 @@ function genCode(pg, L) {
     if (L === 'py') return v.arr ? `${n} = [0] * 1000` : null;
     return null;
   }).filter(Boolean);
-  const title = KD.P.title;
+  const title = one(KD.P.title);
   if (L === 'pseudo') return `${P ? 'program' : 'program'} ${title}\n${main.join('\n')}\n${P ? 'end' : 'koniec'}\n`;
   if (L === 'py') return `# ${title}\n${usesMath ? 'import math\n' : ''}${usesRandom ? 'import random\n' : ''}${decl.length ? decl.join('\n') + '\n' : ''}${main.join('\n')}\n`;
   if (L === 'js') return `// ${title}\n${usesRandom ? 'const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));\n' : ''}${decl.join('\n')}${decl.length ? '\n' : ''}${main.join('\n')}\n`;
@@ -224,7 +224,7 @@ KD.flowCode = genCode;
 /* ---------- uruchamianie ---------- */
 const RUN = KD.flowRun = { on: false, cur: null, env: null, out: [], steps: 0, timer: null, edge: null, err: null, inputQ: [], waiting: null, done: false };
 function runReset(pg) {
-  Object.assign(RUN, { on: true, cur: null, env: { vars: {} }, out: [], steps: 0, edge: null, err: null, done: false, waiting: null });
+  Object.assign(RUN, { on: true, cur: null, env: { vars: Object.create(null) }, out: [], steps: 0, edge: null, err: null, done: false, waiting: null });
   const txt = KD.prefs.flowInput || ''; RUN.inputQ = txt.split(/[\s,;]+/).filter(Boolean);
   const G = graph(pg); if (!G.start) { RUN.err = t('Brak bloku START.', 'No START block.'); return; }
   RUN.cur = G.start.id;
@@ -258,11 +258,11 @@ function toMermaid(pg) {
     const s = q(n.text || ' ');
     L.push('  ' + id(n) + ({ 'flow.term': `([${s}])`, 'flow.dec': `{${s}}`, 'flow.io': `[/${s}/]`, 'flow.sub': `[[${s}]]`, 'flow.prep': `{{${s}}}`, 'flow.conn': `((${s}))`, 'g.ellipse': `([${s}])`, 'g.circle': `((${s}))`, 'g.diamond': `{${s}}`, 'g.cyl': `[(${s})]`, 'g.round': `(${s})`, 'g.hex': `{{${s}}}`, 'g.para': `[/${s}/]` }[n.type] || `[${s}]`));
   }
-  for (const e of pg.edges) { const a = pg.nodes.find(n => n.id === e.s.n), b = pg.nodes.find(n => n.id === e.t.n); if (!a || !b) continue; const dash = (KD.ET[e.type] || {}).dash; L.push(`  ${id(a)} ${dash ? '-.->' : '-->'}${e.text ? `|${String(e.text).replace(/\|/g, '/')}|` : ''} ${id(b)}`); }
+  for (const e of pg.edges) { const a = pg.nodes.find(n => n.id === e.s.n), b = pg.nodes.find(n => n.id === e.t.n); if (!a || !b) continue; const dash = (KD.ET[e.type] || {}).dash; L.push(`  ${id(a)} ${dash ? '-.->' : '-->'}${e.text ? `|${String(e.text).replace(/\|/g, '/').replace(/\n/g, '<br>')}|` : ''} ${id(b)}`); }
   return L.join('\n') + '\n';
 }
 function parseMermaidFlow(src, module = 'flow') {
-  const pg = KD.newPage(module, t('Schemat', 'Flowchart')); const ids = {};
+  const pg = KD.newPage(module, t('Schemat', 'Flowchart')); const ids = Object.create(null);
   const SH = [[/^\(\[(.*)\]\)$/, 'flow.term'], [/^\[\[(.*)\]\]$/, 'flow.sub'], [/^\{\{(.*)\}\}$/, 'flow.prep'], [/^\(\((.*)\)\)$/, 'flow.conn'], [/^\[\((.*)\)\]$/, 'g.cyl'], [/^\[\/(.*)\/\]$/, 'flow.io'], [/^\[\\(.*)\\\]$/, 'flow.io'], [/^\{(.*)\}$/, 'flow.dec'], [/^\((.*)\)$/, 'g.round'], [/^>(.*)\]$/, 'g.rect'], [/^\[(.*)\]$/, 'flow.proc']];
   const unq = s => String(s).trim().replace(/^"|"$/g, '').replace(/<br\s*\/?>/gi, '\n').replace(/#quot;/g, '"');
   const node = tok => {
@@ -354,12 +354,12 @@ KD.MOD.flow = {
   panels: [
     { id: 'check', icon: '✅', name: () => t('Sprawdź', 'Check'), render: el => {
       const P = validate(KD.page()); const ic = { err: '⛔', warn: '⚠️', ok: '✅', info: 'ℹ️' };
-      el.innerHTML = `<div class="issues">${P.map(p => `<div class="iss ${p.lvl}"${p.id ? ` data-act="goto" data-id="${p.id}"` : ''}>${ic[p.lvl]} ${esc(p.msg)}</div>`).join('')}</div><div class="hint">${t('Kliknij komunikat, aby zaznaczyć blok.', 'Click a message to select the block.')}</div>`;
+      el.innerHTML = `<div class="issues">${P.map(p => `<div class="iss ${p.lvl}"${p.id ? ` data-act="goto" data-id="${esc(p.id)}"` : ''}>${ic[p.lvl]} ${esc(p.msg)}</div>`).join('')}</div><div class="hint">${t('Kliknij komunikat, aby zaznaczyć blok.', 'Click a message to select the block.')}</div>`;
     } },
     { id: 'run', icon: '▶️', name: () => t('Uruchom', 'Run'), render: el => {
       const vars = RUN.env ? Object.entries(RUN.env.vars) : [];
       el.innerHTML = `<div class="run-bar"><button class="btn sm pri" data-act="run.play">${RUN.timer ? '⏸ ' + t('Pauza', 'Pause') : '▶ ' + t('Uruchom', 'Run')}</button><button class="btn sm" data-act="run.step">⏭ ${t('Krok', 'Step')}</button><button class="btn sm" data-act="run.reset">⏹ ${t('Od nowa', 'Reset')}</button></div>
-<label class="fld">${t('Tempo', 'Speed')}<input type="range" min="1" max="10" value="${KD.prefs.runSpeed || 5}" data-pref="runSpeed"></label>
+<label class="fld">${t('Tempo', 'Speed')}<input type="range" min="1" max="10" value="${esc(KD.prefs.runSpeed || 5)}" data-pref="runSpeed"></label>
 <label class="fld">${t('Dane wejściowe (oddzielone spacjami)', 'Input data (space separated)')}<input data-pref="flowInput" value="${esc(KD.prefs.flowInput || '')}" placeholder="${t('np. 12 18', 'e.g. 12 18')}"></label>
 ${RUN.waiting ? `<div class="ask"><label class="fld">${t('Program czeka na wartość', 'The program waits for')} <b>${esc(X().emit(RUN.waiting.v, 'pseudo'))}</b><input id="runIn" autofocus placeholder="${t('wpisz i naciśnij Enter', 'type and press Enter')}"></label></div>` : ''}
 ${RUN.err ? `<div class="iss err">⛔ ${esc(RUN.err)}</div>` : RUN.done ? `<div class="iss ok">🏁 ${t('Program zakończony', 'Program finished')} · ${RUN.steps} ${t('kroków', 'steps')}</div>` : RUN.on ? `<div class="iss info">👣 ${t('Krok', 'Step')} ${RUN.steps}${RUN.last ? ` · ${t('ostatni warunek', 'last condition')}: ${RUN.last}` : ''}</div>` : ''}

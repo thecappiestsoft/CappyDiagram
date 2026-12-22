@@ -1,7 +1,7 @@
 /* KapiDiagram · moduł UML: klasy, przypadki użycia, sekwencja, aktywność, stany, komponenty i wdrożenie */
 'use strict';
 (function () {
-const { t, esc, measure, FONT, MONO, uid } = KD;
+const { t, esc, own, one, xesc, num, measure, FONT, MONO, uid } = KD;
 const N = (pl, en) => () => t(pl, en);
 const LH = 17;
 
@@ -161,7 +161,7 @@ KD.edgeType('uml.flow', { mod: 'uml', name: UM('Przepływ / przejście', 'Flow /
 KD.edgeType('uml.anchor', { mod: 'uml', name: UM('Dowiązanie notatki', 'Note anchor'), s: 'none', e: 'none', dash: true, st: { stroke: '#94a3b8' } });
 function msgRoute(e, A, B) {
   const SA = KD.SH[A.type] || {}, SB = KD.SH[B.type] || {}; if (!SA.lifeline && !SB.lifeline && A.type !== 'uml.activation' && B.type !== 'uml.activation') return null;
-  const y = A.y + (e.d.y == null ? 70 : e.d.y);
+  const y = A.y + num(e.d.y, 70);
   const cx = n => n.type === 'uml.activation' ? (n.x + n.w / 2) : n.x + n.w / 2;
   if (A === B) { const x = cx(A) + (A.type === 'uml.activation' ? A.w / 2 : 0); return { pts: [{ x, y }, { x: x + 40, y }, { x: x + 40, y: y + 24 }, { x, y: y + 24 }], mode: 'orth' }; }
   let xa = cx(A), xb = cx(B); const dir = Math.sign(xb - xa) || 1;
@@ -241,7 +241,7 @@ const TYPEMAP = {
   ts: { string: 'string', int: 'number', bool: 'boolean', boolean: 'boolean', double: 'number', float: 'number', void: 'void', date: 'Date', char: 'string', long: 'number' },
   php: { string: 'string', int: 'int', bool: 'bool', boolean: 'bool', double: 'float', float: 'float', void: 'void', date: '\\DateTime', char: 'string', long: 'int' },
 };
-const mapT = (ty, L) => { const k = String(ty || '').trim(); const m = /^(List|Lista|ArrayList|Set)<(.+)>$/i.exec(k) || /^(.+)\[\]$/.exec(k) && [null, 'List', k.slice(0, -2)]; if (m) { const inner = mapT(m[2], L); return L === 'cs' ? `List<${inner}>` : L === 'java' ? `List<${inner === 'int' ? 'Integer' : inner === 'double' ? 'Double' : inner === 'boolean' ? 'Boolean' : inner}>` : L === 'py' ? `list[${inner}]` : L === 'cpp' ? `std::vector<${inner}>` : L === 'ts' ? `${inner}[]` : 'array'; } return TYPEMAP[L][k.toLowerCase()] || k || (L === 'py' ? 'object' : 'int'); };
+const mapT = (ty, L) => { const k = String(ty || '').trim(); const m = /^(List|Lista|ArrayList|Set)<(.+)>$/i.exec(k) || /^(.+)\[\]$/.exec(k) && [null, 'List', k.slice(0, -2)]; if (m) { const inner = mapT(m[2], L); return L === 'cs' ? `List<${inner}>` : L === 'java' ? `List<${inner === 'int' ? 'Integer' : inner === 'double' ? 'Double' : inner === 'boolean' ? 'Boolean' : inner}>` : L === 'py' ? `list[${inner}]` : L === 'cpp' ? `std::vector<${inner}>` : L === 'ts' ? `${inner}[]` : 'array'; } return (own(TYPEMAP[L], k.toLowerCase()) && TYPEMAP[L][k.toLowerCase()]) || k || (L === 'py' ? 'object' : 'int'); };
 const defVal = (ty, L) => { const x = mapT(ty, L); if (/int|long|double|float|number/.test(x)) return '0'; if (/bool/.test(x)) return L === 'py' ? 'False' : 'false'; if (/^(string|String|str|std::string)$/.test(x)) return '""'; return L === 'py' ? 'None' : L === 'cpp' ? '{}' : 'null'; };
 function genCode(pg, L) {
   const cls = classModel(pg); const out = [];
@@ -317,20 +317,20 @@ const LEXT = { cs: '.cs', java: '.java', py: '.py', cpp: '.hpp', ts: '.ts', php:
 /* ---------- PlantUML ---------- */
 const nm = s => String(s || '').replace(/[^\w]/g, '_') || 'X';
 function toPlantUML(pg) {
-  const L = ['@startuml']; const byId = id => KD.node(id, pg);
+  const L = ['@startuml']; const byId = id => KD.node(id, pg); const lab = s => one(s).replace(/"/g, "'");
   const hasSeq = pg.nodes.some(n => (KD.SH[n.type] || {}).lifeline);
   if (hasSeq) {
-    for (const n of pg.nodes.filter(n => (KD.SH[n.type] || {}).lifeline).sort((a, b) => a.x - b.x)) L.push(`${n.type === 'uml.actorline' ? 'actor' : 'participant'} "${n.text.replace(/\n/g, ' ')}" as ${nm(n.id)}`);
+    for (const n of pg.nodes.filter(n => (KD.SH[n.type] || {}).lifeline).sort((a, b) => a.x - b.x)) L.push(`${n.type === 'uml.actorline' ? 'actor' : 'participant'} "${lab(n.text)}" as ${nm(n.id)}`);
     const msgs = pg.edges.filter(e => (KD.ET[e.type] || {}).seq).sort((a, b) => (byId(a.s.n).y + (a.d.y || 0)) - (byId(b.s.n).y + (b.d.y || 0)));
     const lifeOf = n => (KD.SH[n.type] || {}).lifeline ? n : pg.nodes.find(l => (KD.SH[l.type] || {}).lifeline && n.x + n.w / 2 > l.x && n.x + n.w / 2 < l.x + l.w) || n;
-    for (const e of msgs) { const a = lifeOf(byId(e.s.n)), b = lifeOf(byId(e.t.n)); L.push(`${nm(a.id)} ${{ 'uml.msg': '->', 'uml.async': '->>', 'uml.reply': '-->', 'uml.create': '-->' }[e.type]} ${nm(b.id)} : ${e.text || ''}`); }
+    for (const e of msgs) { const a = lifeOf(byId(e.s.n)), b = lifeOf(byId(e.t.n)); L.push(`${nm(a.id)} ${{ 'uml.msg': '->', 'uml.async': '->>', 'uml.reply': '-->', 'uml.create': '-->' }[e.type]} ${nm(b.id)} : ${one(e.text)}`); }
     L.push('@enduml'); return L.join('\n') + '\n';
   }
   for (const n of pg.nodes) {
-    const id = nm(n.id), lbl = String(n.text).replace(/\n/g, ' ');
+    const id = nm(n.id), lbl = lab(n.text);
     if (CLASSY.includes(n.type)) {
       const kw = n.type === 'uml.interface' ? 'interface' : n.type === 'uml.enum' ? 'enum' : n.type === 'uml.object' ? 'object' : n.d.abstract ? 'abstract class' : 'class';
-      L.push(`${kw} "${lbl}" as ${id}${n.d.stereo && !/interface|enum/.test(n.d.stereo) ? ` <<${n.d.stereo}>>` : ''} {`); (n.d.attrs || []).forEach(a => L.push('  ' + a)); (n.d.ops || []).forEach(o => L.push('  ' + o)); L.push('}');
+      L.push(`${kw} "${lbl}" as ${id}${n.d.stereo && !/interface|enum/.test(n.d.stereo) ? ` <<${lab(n.d.stereo)}>>` : ''} {`); (n.d.attrs || []).forEach(a => L.push('  ' + one(a))); (n.d.ops || []).forEach(o => L.push('  ' + one(o))); L.push('}');
     } else if (n.type === 'uml.actor') L.push(`actor "${lbl}" as ${id}`);
     else if (n.type === 'uml.usecase') L.push(`usecase "${lbl}" as ${id}`);
     else if (n.type === 'uml.component') L.push(`component "${lbl.replace(/«component»\s*/, '')}" as ${id}`);
@@ -344,11 +344,11 @@ function toPlantUML(pg) {
     else if (!(KD.SH[n.type] || {}).container) L.push(`rectangle "${lbl}" as ${id}`);
   }
   const OP = { 'uml.assoc': '--', 'uml.dirassoc': '-->', 'uml.inherit': '--|>', 'uml.realize': '..|>', 'uml.depend': '..>', 'uml.aggr': 'o--', 'uml.comp': '*--', 'uml.include': '..>', 'uml.extend': '..>', 'uml.flow': '-->', 'uml.anchor': '..' };
-  for (const e of pg.edges) { const op = OP[e.type] || '-->'; L.push(`${nm(e.s.n)}${e.sl ? ` "${e.sl}"` : ''} ${op}${e.tl ? ` "${e.tl}"` : ''} ${nm(e.t.n)}${e.text ? ' : ' + e.text.replace(/[«»]/g, m => (m === '«' ? '<<' : '>>')) : ''}`); }
+  for (const e of pg.edges) { const op = OP[e.type] || '-->'; L.push(`${nm(e.s.n)}${e.sl ? ` "${lab(e.sl)}"` : ''} ${op}${e.tl ? ` "${lab(e.tl)}"` : ''} ${nm(e.t.n)}${e.text ? ' : ' + one(e.text).replace(/[«»]/g, m => (m === '«' ? '<<' : '>>')) : ''}`); }
   L.push('@enduml'); return L.join('\n') + '\n';
 }
 function parsePlantUML(src) {
-  const pg = KD.newPage('uml', 'UML'); const ids = {}; let cur = null; const lines = String(src).split('\n');
+  const pg = KD.newPage('uml', 'UML'); const ids = Object.create(null); let cur = null; const lines = String(src).split('\n');
   const get = (name, type, lbl) => { const k = name; if (!ids[k]) { const n = KD.newNode(type, 0, 0, { text: lbl || name }); if (CLASSY.includes(type)) { n.d.attrs = []; n.d.ops = []; } ids[k] = n; pg.nodes.push(n); } return ids[k]; };
   const isSeq = /^\s*(participant|actor\s+\S+\s*$)|->>|^\s*\S+\s*-+>>?\s*\S+\s*:/m.test(src) && !/class\s|usecase|\(/.test(src);
   let order = 0;
@@ -386,19 +386,19 @@ function toMermaid(pg) {
   const seq = pg.nodes.some(n => (KD.SH[n.type] || {}).lifeline);
   if (seq) {
     const L = ['sequenceDiagram']; const lifeOf = n => (KD.SH[n.type] || {}).lifeline ? n : pg.nodes.find(l => (KD.SH[l.type] || {}).lifeline && n.x + n.w / 2 > l.x && n.x + n.w / 2 < l.x + l.w) || n;
-    pg.nodes.filter(n => (KD.SH[n.type] || {}).lifeline).sort((a, b) => a.x - b.x).forEach(n => L.push(`  ${n.type === 'uml.actorline' ? 'actor' : 'participant'} ${nm(n.id)} as ${n.text.replace(/\n/g, ' ')}`));
-    pg.edges.filter(e => (KD.ET[e.type] || {}).seq).sort((a, b) => (KD.node(a.s.n, pg).y + (a.d.y || 0)) - (KD.node(b.s.n, pg).y + (b.d.y || 0))).forEach(e => L.push(`  ${nm(lifeOf(KD.node(e.s.n, pg)).id)}${{ 'uml.msg': '->>', 'uml.async': '-)', 'uml.reply': '-->>', 'uml.create': '-->>' }[e.type]}${nm(lifeOf(KD.node(e.t.n, pg)).id)}: ${e.text || ' '}`));
+    pg.nodes.filter(n => (KD.SH[n.type] || {}).lifeline).sort((a, b) => a.x - b.x).forEach(n => L.push(`  ${n.type === 'uml.actorline' ? 'actor' : 'participant'} ${nm(n.id)} as ${one(n.text)}`));
+    pg.edges.filter(e => (KD.ET[e.type] || {}).seq).sort((a, b) => (KD.node(a.s.n, pg).y + (a.d.y || 0)) - (KD.node(b.s.n, pg).y + (b.d.y || 0))).forEach(e => L.push(`  ${nm(lifeOf(KD.node(e.s.n, pg)).id)}${{ 'uml.msg': '->>', 'uml.async': '-)', 'uml.reply': '-->>', 'uml.create': '-->>' }[e.type]}${nm(lifeOf(KD.node(e.t.n, pg)).id)}: ${one(e.text) || ' '}`));
     return L.join('\n') + '\n';
   }
   if (!pg.nodes.some(n => CLASSY.includes(n.type))) return null; // ogólny flowchart
   const L = ['classDiagram'];
-  for (const n of pg.nodes.filter(n => CLASSY.includes(n.type))) { L.push(`  class ${nm(n.text)} {`); if (n.type === 'uml.interface') L.push('    <<interface>>'); else if (n.type === 'uml.enum') L.push('    <<enumeration>>'); else if (n.d.abstract) L.push('    <<abstract>>'); (n.d.attrs || []).concat(n.d.ops || []).forEach(m => L.push('    ' + String(m).replace(/\{static\}\s*/i, '').replace(/\{abstract\}\s*/i, '').replace(/\s*:\s*/g, ' ').replace(/^([+\-#~])\s*/, '$1'))); L.push('  }'); }
+  for (const n of pg.nodes.filter(n => CLASSY.includes(n.type))) { L.push(`  class ${nm(n.text)} {`); if (n.type === 'uml.interface') L.push('    <<interface>>'); else if (n.type === 'uml.enum') L.push('    <<enumeration>>'); else if (n.d.abstract) L.push('    <<abstract>>'); (n.d.attrs || []).concat(n.d.ops || []).forEach(m => L.push('    ' + one(m).replace(/\{static\}\s*/i, '').replace(/\{abstract\}\s*/i, '').replace(/\s*:\s*/g, ' ').replace(/^([+\-#~])\s*/, '$1'))); L.push('  }'); }
   const OP = { 'uml.assoc': '--', 'uml.dirassoc': '-->', 'uml.inherit': '--|>', 'uml.realize': '..|>', 'uml.depend': '..>', 'uml.aggr': 'o--', 'uml.comp': '*--', 'uml.anchor': '..' };
-  for (const e of pg.edges) { const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg); if (!A || !B || !CLASSY.includes(A.type) || !CLASSY.includes(B.type)) continue; L.push(`  ${nm(A.text)}${e.sl ? ` "${e.sl}"` : ''} ${OP[e.type] || '--'}${e.tl ? ` "${e.tl}"` : ''} ${nm(B.text)}${e.text ? ' : ' + e.text : ''}`); }
+  for (const e of pg.edges) { const A = KD.node(e.s.n, pg), B = KD.node(e.t.n, pg); if (!A || !B || !CLASSY.includes(A.type) || !CLASSY.includes(B.type)) continue; L.push(`  ${nm(A.text)}${e.sl ? ` "${one(e.sl).replace(/"/g, "'")}"` : ''} ${OP[e.type] || '--'}${e.tl ? ` "${one(e.tl).replace(/"/g, "'")}"` : ''} ${nm(B.text)}${e.text ? ' : ' + one(e.text) : ''}`); }
   return L.join('\n') + '\n';
 }
 function parseMermaidClass(src) {
-  const pg = KD.newPage('uml', 'UML'); const ids = {}; let cur = null;
+  const pg = KD.newPage('uml', 'UML'); const ids = Object.create(null); let cur = null;
   const get = name => ids[name] || (ids[name] = (() => { const n = KD.newNode('uml.class', 0, 0, { text: name }); n.d.attrs = []; n.d.ops = []; pg.nodes.push(n); return n; })());
   for (let l of String(src).split('\n')) {
     l = l.replace(/%%.*$/, '').trim(); if (!l || /^classDiagram/.test(l)) continue; let m;
@@ -418,7 +418,7 @@ function parseMermaidClass(src) {
   return pg;
 }
 function parseMermaidSeq(src) {
-  const pg = KD.newPage('uml', t('Sekwencja', 'Sequence')); const ids = {}; let k = 0;
+  const pg = KD.newPage('uml', t('Sekwencja', 'Sequence')); const ids = Object.create(null); let k = 0;
   const get = (id, lbl, actor) => ids[id] || (ids[id] = (() => { const n = KD.newNode(actor ? 'uml.actorline' : 'uml.lifeline', 0, 30, { text: lbl || id }); pg.nodes.push(n); return n; })());
   for (let l of String(src).split('\n')) {
     l = l.trim(); let m;
@@ -434,7 +434,7 @@ function parseMermaidSeq(src) {
 function toXMI(pg) {
   const id = x => 'id_' + String(x).replace(/\W/g, '');
   const prim = { int: 'Integer', integer: 'Integer', string: 'String', bool: 'Boolean', boolean: 'Boolean', double: 'Real', float: 'Real' };
-  const typeRef = ty => { const p = prim[String(ty || '').toLowerCase()]; if (p) return `<type xmi:type="uml:PrimitiveType" href="http://www.omg.org/spec/UML/20131001/PrimitiveTypes.xmi#${p}"/>`; const c = pg.nodes.find(n => CLASSY.includes(n.type) && n.text.replace(/\s/g, '') === String(ty).trim()); return c ? '' : ''; };
+  const typeRef = ty => { const pk = String(ty || '').toLowerCase(), p = own(prim, pk) && prim[pk]; if (p) return `<type xmi:type="uml:PrimitiveType" href="http://www.omg.org/spec/UML/20131001/PrimitiveTypes.xmi#${p}"/>`; const c = pg.nodes.find(n => CLASSY.includes(n.type) && n.text.replace(/\s/g, '') === String(ty).trim()); return c ? '' : ''; };
   const typeAttr = ty => { const c = pg.nodes.find(n => CLASSY.includes(n.type) && n.text.replace(/\s/g, '') === String(ty).trim()); return c ? ` type="${id(c.id)}"` : ''; };
   const L = ['<?xml version="1.0" encoding="UTF-8"?>', '<xmi:XMI xmi:version="2.5" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001">', `  <uml:Model xmi:id="model" name="${KD.xesc(KD.P.title)}">`];
   for (const n of pg.nodes) {
@@ -461,7 +461,7 @@ function toXMI(pg) {
     else if (e.type === 'uml.depend') L.push(`    <packagedElement xmi:type="uml:Dependency" xmi:id="${id(e.id)}" client="${id(e.s.n)}" supplier="${id(e.t.n)}"/>`);
     else if (['uml.assoc', 'uml.dirassoc', 'uml.aggr', 'uml.comp'].includes(e.type)) {
       const agg = e.type === 'uml.aggr' ? 'shared' : e.type === 'uml.comp' ? 'composite' : 'none';
-      const mult = (m, k) => { if (!m) return ''; const [lo, hi] = String(m).includes('..') ? String(m).split('..') : [m, m]; const v = x => (x === '*' || /n/i.test(x) ? '-1' : x); return `<lowerValue xmi:type="uml:LiteralInteger" xmi:id="${id(e.id)}_${k}l" value="${v(lo) === '-1' ? 0 : v(lo)}"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="${id(e.id)}_${k}u" value="${v(hi) === '-1' ? '*' : v(hi)}"/>`; };
+      const mult = (m, k) => { if (!m) return ''; const [lo, hi] = String(m).includes('..') ? String(m).split('..') : [m, m]; const v = x => (x === '*' || /n/i.test(x) ? '-1' : xesc(x)); return `<lowerValue xmi:type="uml:LiteralInteger" xmi:id="${id(e.id)}_${k}l" value="${v(lo) === '-1' ? 0 : v(lo)}"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="${id(e.id)}_${k}u" value="${v(hi) === '-1' ? '*' : v(hi)}"/>`; };
       L.push(`    <packagedElement xmi:type="uml:Association" xmi:id="${id(e.id)}" name="${KD.xesc(e.text || '')}" memberEnd="${id(e.id)}_s ${id(e.id)}_t">`, `      <ownedEnd xmi:id="${id(e.id)}_s" type="${id(e.s.n)}" association="${id(e.id)}">${mult(e.sl, 's')}</ownedEnd>`, `      <ownedEnd xmi:id="${id(e.id)}_t" type="${id(e.t.n)}" association="${id(e.id)}" aggregation="${agg}">${mult(e.tl, 't')}</ownedEnd>`, '    </packagedElement>');
     } else if (e.type === 'uml.assoc' || (e.type === 'uml.dirassoc')) { /* obsłużone wyżej */ }
   }
@@ -469,7 +469,7 @@ function toXMI(pg) {
 }
 function parseXMI(src) {
   const doc = new DOMParser().parseFromString(src, 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('XMI?');
-  const pg = KD.newPage('uml', 'UML'); const map = {};
+  const pg = KD.newPage('uml', 'UML'); const map = Object.create(null);
   const typeOf = el => el.getAttribute('xmi:type') || el.getAttributeNS('http://www.omg.org/spec/XMI/20131001', 'type') || el.getAttribute('xmi.type') || '';
   const xid = el => el.getAttribute('xmi:id') || el.getAttribute('xmi.id');
   const all = [...doc.getElementsByTagName('*')];
@@ -529,7 +529,7 @@ ${n.type === 'uml.enum' || n.type === 'uml.object' ? '' : `<label class="fld">${
 }
 function inspEdge(e, pg) {
   const ET = KD.ET[e.type] || {}; let s = '';
-  if (ET.seq) s += `<div class="ins-sec"><label class="fld">${t('Położenie komunikatu (od góry linii życia)', 'Message position (from lifeline top)')}<input type="number" step="10" data-k="d.y" data-num="1" value="${e.d.y == null ? 70 : e.d.y}"></label><div class="hint">${t('Możesz też przeciągnąć zaznaczony komunikat w górę lub w dół.', 'You can also drag a selected message up or down.')}</div></div>`;
+  if (ET.seq) s += `<div class="ins-sec"><label class="fld">${t('Położenie komunikatu (od góry linii życia)', 'Message position (from lifeline top)')}<input type="number" step="10" data-k="d.y" data-num="1" value="${num(e.d.y, 70)}"></label><div class="hint">${t('Możesz też przeciągnąć zaznaczony komunikat w górę lub w dół.', 'You can also drag a selected message up or down.')}</div></div>`;
   if (['uml.assoc', 'uml.dirassoc', 'uml.aggr', 'uml.comp'].includes(e.type)) s += `<div class="ins-sec"><div class="ins-h">${t('Krotności', 'Multiplicities')}</div><div class="row2"><label class="fld">${t('przy źródle', 'source end')}<input data-k="sl" list="kd-mult" value="${esc(e.sl || '')}"></label><label class="fld">${t('przy celu', 'target end')}<input data-k="tl" list="kd-mult" value="${esc(e.tl || '')}"></label></div><datalist id="kd-mult">${['1', '0..1', '*', '0..*', '1..*', '2..4'].map(x => `<option value="${x}">`).join('')}</datalist></div>`;
   return s;
 }

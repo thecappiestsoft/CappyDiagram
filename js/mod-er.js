@@ -1,7 +1,7 @@
 /* KapiDiagram · moduł E/R: encje, związki z liczebnością (kurza stopka / Chen), SQL w 4 dialektach, DBML, Mermaid */
 'use strict';
 (function () {
-const { t, esc, measure, FONT, MONO, uid } = KD;
+const { t, esc, measure, FONT, MONO, uid, one, num } = KD;
 const HEAD = 32, ROW = 22;
 const TYPES = ['INT', 'INT UNSIGNED', 'TINYINT', 'SMALLINT', 'BIGINT', 'DECIMAL(8,2)', 'FLOAT', 'DOUBLE', 'CHAR(2)', 'VARCHAR(30)', 'VARCHAR(50)', 'VARCHAR(100)', 'VARCHAR(255)', 'TEXT', 'DATE', 'DATETIME', 'TIMESTAMP', 'TIME', 'YEAR', 'BOOLEAN', "ENUM('a','b')", 'BLOB', 'JSON'];
 KD.ER_TYPES = TYPES;
@@ -123,9 +123,13 @@ KD.erAddFk = addFk;
 
 /* ---------- SQL ---------- */
 const DIALECTS = { mysql: 'MySQL / MariaDB', pg: 'PostgreSQL', sqlite: 'SQLite', mssql: 'SQL Server' };
-function qid(n, d) { if (/^[A-Za-z_][\w]*$/.test(n)) return n; return d === 'mysql' ? '`' + n.replace(/`/g, '') + '`' : d === 'mssql' ? '[' + n + ']' : '"' + n.replace(/"/g, '') + '"'; }
+/** typ kolumny w SQL: nazwa, ewentualnie z nawiasem i dopiskiem; z innego tekstu zostaje sam początek */
+const sqlType = T => (/^[\p{L}\p{N}_ ]+(?:\((?:[^()';]|'[^']*')*\))?[\p{L}\p{N}_ ]*(?:\[\])?$/u.test(T) ? T : ((/^[\p{L}\p{N}_ ]+/u.exec(T) || [''])[0].trim() || 'INT'));
+/** wartość domyślna w SQL: liczba, tekst w apostrofach albo nazwa; inny tekst trafia w apostrofy */
+const sqlDef = v => (/^(?:[+-]?\d+(?:\.\d+)?|'(?:[^'\\]|'')*'|[A-Za-z_]\w*(?:\(\d*\))?)$/.test(v) ? v : `'${String(v).replace(/\\/g, '').replace(/'/g, "''")}'`);
+function qid(n, d) { if (/^[A-Za-z_][\w]*$/.test(n)) return n; return d === 'mysql' ? '`' + n.replace(/`/g, '') + '`' : d === 'mssql' ? '[' + n.replace(/]/g, ']]') + ']' : '"' + n.replace(/"/g, '') + '"'; }
 function mapType(ty, d, a) {
-  let T = String(ty || 'INT').toUpperCase().trim();
+  let T = sqlType(String(ty || 'INT').toUpperCase().trim());
   if (d === 'mysql') return T;
   const un = /UNSIGNED/.test(T); T = T.replace(/\s*UNSIGNED/, '');
   if (d === 'pg') {
@@ -180,11 +184,11 @@ function toSql(pg, d = 'mysql') {
       if (a.nn || a.pk) s += ' NOT NULL';
       if (a.ai) s += d === 'mysql' ? ' AUTO_INCREMENT' : d === 'pg' ? ' GENERATED ALWAYS AS IDENTITY' : d === 'mssql' ? ' IDENTITY(1,1)' : '';
       if (a.uq && !a.pk) s += ' UNIQUE';
-      if (a.def != null && a.def !== '') s += ` DEFAULT ${a.def}`;
+      if (a.def != null && a.def !== '') s += ` DEFAULT ${sqlDef(a.def)}`;
       L.push(s);
     }
     if (pks.length && !(d === 'sqlite' && pks.length === 1 && pks[0].ai)) L.push(`  PRIMARY KEY (${pks.map(a => q(a.n)).join(', ')})`);
-    for (const f of E.fks) { if (f.uq) L.push(`  UNIQUE (${q(f.col)})`); L.push(`  FOREIGN KEY (${q(f.col)}) REFERENCES ${q(f.ref)}(${q(f.rc)})${f.del ? ' ON DELETE ' + f.del : ''}`); }
+    for (const f of E.fks) { if (f.uq) L.push(`  UNIQUE (${q(f.col)})`); L.push(`  FOREIGN KEY (${q(f.col)}) REFERENCES ${q(f.ref)}(${q(f.rc)})${/^[A-Z]+( [A-Z]+)?$/.test(f.del || '') ? ' ON DELETE ' + f.del : ''}`); }
     return `CREATE TABLE ${q(E.n)} (\n${L.join(',\n')}\n)${d === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : ''};`;
   }).join('\n\n') + '\n';
 }
@@ -225,7 +229,7 @@ function parseSql(sql) {
 }
 function buildFrom(tables, fks) {
   const pg = KD.newPage('er', t('Baza danych', 'Database'));
-  const ids = {};
+  const ids = Object.create(null);
   tables.forEach((T, i) => { const n = KD.newNode('er.entity', 0, 0, { text: T.n }); n.d.attrs = T.a.map(a => ({ n: a.n, t: a.t, pk: !!a.pk, fk: !!a.fk, nn: !!a.nn, uq: !!a.uq, ai: !!a.ai })); ids[T.n.toLowerCase()] = n; pg.nodes.push(n); });
   for (const f of fks) {
     const C = ids[f.t.toLowerCase()], P = ids[f.ref.toLowerCase()]; if (!C || !P) continue;
@@ -240,7 +244,7 @@ function buildFrom(tables, fks) {
 KD.erParseSql = parseSql;
 /** zgodność ze starym projektantem KapiPasta: { ents: [{ n, x, y, a: [[nazwa, typ, 'pk,ai,nn,uq,fk']] }], rels: [{ a, b, ca, cb, n }] } */
 KD.erFromSpec = spec => {
-  const pg = KD.newPage('er', t('Diagram E/R', 'E/R diagram')); const by = {}; const hasPos = (spec.ents || []).every(e => e.x != null);
+  const pg = KD.newPage('er', t('Diagram E/R', 'E/R diagram')); const by = Object.create(null); const hasPos = (spec.ents || []).every(e => e.x != null);
   for (const e of spec.ents || []) { const n = KD.newNode('er.entity', e.x != null ? Math.round(e.x * 1.25) : 0, e.y != null ? Math.round(e.y * 1.2) : 0, { text: e.n }); n.d.attrs = (e.a || []).map(a => { const f = String(a[2] || '').split(',').map(x => x.trim()); return { n: a[0], t: a[1] || 'INT', pk: f.includes('pk'), ai: f.includes('ai'), nn: f.includes('nn') || f.includes('pk'), uq: f.includes('uq'), fk: f.includes('fk') }; }); n.w = 0; KD.SH['er.entity'].auto(n); by[e.n.toLowerCase()] = n; pg.nodes.push(n); }
   const nc = c => { c = String(c || '1').toUpperCase(); return c === '1' || c === '0..1' ? c : c.startsWith('0') ? '0..N' : '1..N'; };
   for (const r of spec.rels || []) { const A = by[String(r.a).toLowerCase()], B = by[String(r.b).toLowerCase()]; if (!A || !B) continue; const e = KD.newEdge('er.rel', A.id, B.id, { text: r.n || '' }); e.d = { ca: nc(r.ca), cb: nc(r.cb) }; pg.edges.push(e); }
@@ -252,11 +256,11 @@ KD.erFromSpec = spec => {
 function toDbml(pg) {
   const L = [];
   for (const n of pg.nodes.filter(n => n.type === 'er.entity')) {
-    L.push(`Table ${n.text} {`);
-    for (const a of n.d.attrs || []) { const f = [a.pk && 'pk', a.ai && 'increment', a.nn && !a.pk && 'not null', a.uq && 'unique'].filter(Boolean); L.push(`  ${a.n} ${String(a.t || 'int').toLowerCase().replace(/\s+/g, '_')}${f.length ? ` [${f.join(', ')}]` : ''}`); }
+    L.push(`Table ${one(n.text)} {`);
+    for (const a of n.d.attrs || []) { const f = [a.pk && 'pk', a.ai && 'increment', a.nn && !a.pk && 'not null', a.uq && 'unique'].filter(Boolean); L.push(`  ${one(a.n)} ${String(a.t || 'int').toLowerCase().replace(/\s+/g, '_')}${f.length ? ` [${f.join(', ')}]` : ''}`); }
     L.push('}', '');
   }
-  for (const r of relational(pg)) for (const f of r.fks) L.push(`Ref: ${r.n}.${f.col} ${f.uq ? '-' : '>'} ${f.ref}.${f.rc}`);
+  for (const r of relational(pg)) for (const f of r.fks) L.push(one(`Ref: ${r.n}.${f.col} ${f.uq ? '-' : '>'} ${f.ref}.${f.rc}`));
   return L.join('\n') + '\n';
 }
 function parseDbml(src) {
@@ -284,12 +288,12 @@ const MER_L = { '1': '||', '0..1': '|o', '1..N': '}|', '0..N': '}o' }, MER_R = {
 const normC = c => { c = String(c).toUpperCase(); if (c === '1' || c === '0..1') return c; return opt(c) ? '0..N' : '1..N'; };
 function toMermaid(pg) {
   const L = ['erDiagram']; const nm = id => (KD.node(id, pg) || {}).text || id; const safe = s => String(s).replace(/[^\w]/g, '_');
-  for (const r of pg.edges.filter(e => e.type === 'er.rel')) L.push(`  ${safe(nm(r.s.n))} ${MER_L[normC(r.d.ca)]}--${MER_R[normC(r.d.cb)]} ${safe(nm(r.t.n))} : "${String(r.text || t('ma', 'has')).replace(/"/g, "'")}"`);
+  for (const r of pg.edges.filter(e => e.type === 'er.rel')) L.push(`  ${safe(nm(r.s.n))} ${MER_L[normC(r.d.ca)]}--${MER_R[normC(r.d.cb)]} ${safe(nm(r.t.n))} : "${one(r.text || t('ma', 'has')).replace(/"/g, "'")}"`);
   for (const n of pg.nodes.filter(n => n.type === 'er.entity')) { L.push(`  ${safe(n.text)} {`); for (const a of n.d.attrs || []) L.push(`    ${String(a.t || 'int').toLowerCase().replace(/[^\w]+/g, '_').replace(/_+$/, '')} ${safe(a.n)}${a.pk ? ' PK' : a.fk ? ' FK' : a.uq ? ' UK' : ''}`); L.push('  }'); }
   return L.join('\n') + '\n';
 }
 function parseMermaidER(src) {
-  const tables = {}, fks = []; let T = null;
+  const tables = Object.create(null), fks = []; let T = null;
   const tab = n => tables[n] || (tables[n] = { n, a: [] });
   const inv = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
   const IL = inv(MER_L), IR = inv(MER_R);
@@ -310,14 +314,14 @@ function parseMermaidER(src) {
 }
 function toPlantUML(pg) {
   const L = ['@startuml', 'hide circle', 'skinparam linetype ortho', '']; const safe = s => String(s).replace(/[^\w]/g, '_'); const nm = id => safe((KD.node(id, pg) || {}).text || id);
-  for (const n of pg.nodes.filter(n => n.type === 'er.entity')) { L.push(`entity ${safe(n.text)} {`); const A = n.d.attrs || []; A.filter(a => a.pk).forEach(a => L.push(`  * ${a.n} : ${a.t} <<PK>>`)); if (A.some(a => a.pk)) L.push('  --'); A.filter(a => !a.pk).forEach(a => L.push(`  ${a.nn ? '* ' : ''}${a.n} : ${a.t}${a.fk ? ' <<FK>>' : ''}`)); L.push('}', ''); }
-  for (const r of pg.edges.filter(e => e.type === 'er.rel')) L.push(`${nm(r.s.n)} ${MER_L[normC(r.d.ca)]}--${MER_R[normC(r.d.cb)]} ${nm(r.t.n)}${r.text ? ' : ' + r.text : ''}`);
+  for (const n of pg.nodes.filter(n => n.type === 'er.entity')) { L.push(`entity ${safe(n.text)} {`); const A = n.d.attrs || []; A.filter(a => a.pk).forEach(a => L.push(one(`  * ${a.n} : ${a.t} <<PK>>`))); if (A.some(a => a.pk)) L.push('  --'); A.filter(a => !a.pk).forEach(a => L.push(one(`  ${a.nn ? '* ' : ''}${a.n} : ${a.t}${a.fk ? ' <<FK>>' : ''}`))); L.push('}', ''); }
+  for (const r of pg.edges.filter(e => e.type === 'er.rel')) L.push(`${nm(r.s.n)} ${MER_L[normC(r.d.ca)]}--${MER_R[normC(r.d.cb)]} ${nm(r.t.n)}${r.text ? ' : ' + one(r.text) : ''}`);
   return L.concat(['@enduml']).join('\n') + '\n';
 }
 
 /* ---------- widok Chena (podgląd) ---------- */
 function chenWorld(pg, o = {}) {
-  const ents = pg.nodes.filter(n => n.type === 'er.entity'); let out = '';
+  const ents = pg.nodes.filter(n => n.type === 'er.entity').map(KD.geo); let out = '';
   const pos = {}; ents.forEach(n => { pos[n.id] = { x: n.x + n.w / 2, y: n.y + 40 }; });
   ents.forEach(n => {
     const p = pos[n.id]; const A = n.d.attrs || []; const k = A.length;
@@ -331,9 +335,9 @@ function chenWorld(pg, o = {}) {
     const pa = pos[e.s.n], pb = pos[e.t.n]; if (!pa || !pb) return;
     const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2 - 10 + (e.s.n === e.t.n ? -80 : 0); const lbl = e.text || t('ma', 'has'); const w = Math.max(80, measure(lbl, 12) + 40);
     const cc = c => ({ '1': '1', '0..1': '1', '1..N': 'N', '0..N': 'N' })[normC(c)];
-    out += `<g class="kd-e" data-id="${e.id}"><line x1="${pa.x}" y1="${pa.y}" x2="${mx}" y2="${my}" stroke="#475569" stroke-width="1.5"/><line x1="${pb.x}" y1="${pb.y}" x2="${mx}" y2="${my}" stroke="#475569" stroke-width="1.5"/><polygon points="${mx - w / 2},${my} ${mx},${my - 24} ${mx + w / 2},${my} ${mx},${my + 24}" fill="#fce7f3" stroke="#be185d" stroke-width="1.5"/><text x="${mx}" y="${my + 4}" text-anchor="middle" font-size="12" font-style="italic" fill="#831843" font-family="${esc(FONT)}">${esc(lbl)}</text><text x="${(pa.x + mx) / 2 + 8}" y="${(pa.y + my) / 2 - 6}" font-size="13" font-weight="700" fill="#b91c1c" font-family="${esc(FONT)}">${cc(e.d.cb)}</text><text x="${(pb.x + mx) / 2 + 8}" y="${(pb.y + my) / 2 - 6}" font-size="13" font-weight="700" fill="#b91c1c" font-family="${esc(FONT)}">${cc(e.d.ca)}</text></g>`;
+    out += `<g class="kd-e" data-id="${esc(e.id)}"><line x1="${pa.x}" y1="${pa.y}" x2="${mx}" y2="${my}" stroke="#475569" stroke-width="1.5"/><line x1="${pb.x}" y1="${pb.y}" x2="${mx}" y2="${my}" stroke="#475569" stroke-width="1.5"/><polygon points="${mx - w / 2},${my} ${mx},${my - 24} ${mx + w / 2},${my} ${mx},${my + 24}" fill="#fce7f3" stroke="#be185d" stroke-width="1.5"/><text x="${mx}" y="${my + 4}" text-anchor="middle" font-size="12" font-style="italic" fill="#831843" font-family="${esc(FONT)}">${esc(lbl)}</text><text x="${(pa.x + mx) / 2 + 8}" y="${(pa.y + my) / 2 - 6}" font-size="13" font-weight="700" fill="#b91c1c" font-family="${esc(FONT)}">${cc(e.d.cb)}</text><text x="${(pb.x + mx) / 2 + 8}" y="${(pb.y + my) / 2 - 6}" font-size="13" font-weight="700" fill="#b91c1c" font-family="${esc(FONT)}">${cc(e.d.ca)}</text></g>`;
   });
-  ents.forEach(n => { const p = pos[n.id]; const w = Math.max(100, measure(n.text, 14, true) + 30); out += `<g class="kd-n" data-id="${n.id}"><rect x="${p.x - w / 2}" y="${p.y - 18}" width="${w}" height="36" fill="#fef9c3" stroke="#a16207" stroke-width="1.6"${o.flat ? '' : ' filter="url(#kdSh)"'}/><text x="${p.x}" y="${p.y + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="#422006" font-family="${esc(FONT)}">${esc(n.text)}</text></g>`; });
+  ents.forEach(n => { const p = pos[n.id]; const w = Math.max(100, measure(n.text, 14, true) + 30); out += `<g class="kd-n" data-id="${esc(n.id)}"><rect x="${p.x - w / 2}" y="${p.y - 18}" width="${w}" height="36" fill="#fef9c3" stroke="#a16207" stroke-width="1.6"${o.flat ? '' : ' filter="url(#kdSh)"'}/><text x="${p.x}" y="${p.y + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="#422006" font-family="${esc(FONT)}">${esc(n.text)}</text></g>`; });
   return out;
 }
 

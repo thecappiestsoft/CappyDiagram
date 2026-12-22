@@ -86,6 +86,7 @@ Wystarczy otworzyć `index.html` albo jednoplikową wersję `dist/KapiDiagram.ht
 python3 -m http.server 8000   # http://localhost:8000
 node tools/bundle.js          # dist/KapiDiagram.html + dist/kapidiagram-embed.js
 python3 tools/test.py         # testy w Chromium (Playwright); opcjonalnie LibreOffice
+node tools/safe-test.js       # spreparowane pliki, importy, pamięć i adres niczego nie uruchamiają (bez bibliotek, Chrome lub Edge)
 ```
 
 ## Osadzanie w innych programach
