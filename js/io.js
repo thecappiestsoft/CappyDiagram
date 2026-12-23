@@ -1,120 +1,35 @@
 /* KapiDiagram · eksport i import: obrazy, PDF, Office (DOCX, PPTX, VSDX), draw.io, GraphML, DOT, Mermaid, PlantUML, HTML, Markdown */
 'use strict';
 (function () {
-const { t, esc, xesc, num, color, one, md, fence, makeZip, readZip, download, safeName, zlibDeflate, b64, unb64, inflateRaw } = KD;
+const { t, esc, xesc, num, color, one, md, fence, makeZip, readZip, download, safeName, b64, unb64, inflateRaw } = KD;
 const IO = KD.io = {};
 
-/* ============ RASTER ============ */
-function svgToCanvas(svg, scale = 2) {
-  return new Promise((res, rej) => {
-    const m = /width="([\d.]+)" height="([\d.]+)"/.exec(svg); const W = +m[1], H = +m[2];
-    const img = new Image(); const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
-    img.onload = () => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * scale)); c.height = Math.max(1, Math.round(H * scale)); const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c); };
-    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error(t('Nie udało się narysować obrazu.', 'Could not render the image.'))); };
-    img.src = url;
-  });
-}
+/* ============ obrazy, PDF, Word, PowerPoint: moduł KapiOffice (js/kapi-office.js) ============ */
+const office = KD.office = KapiOffice.create({ app: 'KapiDiagram', lang: () => KD.lang });
+const { svgToCanvas, bmp, blob: canvasBlob } = office;
 IO.svgToCanvas = svgToCanvas;
-const canvasBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
 async function pageCanvas(pg, o = {}) { return svgToCanvas(KD.pageSVG(pg, { bg: o.transparent ? '' : '#ffffff', title: o.title ? pg.name : '', pad: o.pad, mono: o.mono, flat: o.mono }), o.scale || 2); }
 IO.pageCanvas = pageCanvas;
-function bmp(c) {
-  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; const row = Math.ceil(w * 3 / 4) * 4; const size = 54 + row * h;
-  const b = new Uint8Array(size), v = new DataView(b.buffer);
-  b[0] = 66; b[1] = 77; v.setUint32(2, size, true); v.setUint32(10, 54, true); v.setUint32(14, 40, true); v.setInt32(18, w, true); v.setInt32(22, h, true); v.setUint16(26, 1, true); v.setUint16(28, 24, true); v.setUint32(34, row * h, true); v.setInt32(38, 3780, true); v.setInt32(42, 3780, true);
-  for (let y = 0; y < h; y++) { const o = 54 + (h - 1 - y) * row; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4, a = d[i + 3] / 255; b[o + x * 3] = Math.round(d[i + 2] * a + 255 * (1 - a)); b[o + x * 3 + 1] = Math.round(d[i + 1] * a + 255 * (1 - a)); b[o + x * 3 + 2] = Math.round(d[i] * a + 255 * (1 - a)); } }
-  return new Blob([b], { type: 'image/bmp' });
+/** strony jako obrazy z podpisami; tytuł strony tylko wtedy, gdy jest ich kilka */
+async function pageImages(pages) {
+  const L = []; for (const pg of pages) { const c = await pageCanvas(pg, { scale: 2 }); L.push({ title: pages.length > 1 ? `${KD.P.title} – ${pg.name}` : KD.P.title, png: await office.pngBytes(c), w: c.width / 2, h: c.height / 2 }); }
+  return L;
 }
-
-/* ============ PDF (strony z obrazem bezstratnym) ============ */
-const PAPER = { a4: [595.28, 841.89], a3: [841.89, 1190.55], letter: [612, 792] };
 async function makePdf(pages, o = {}) {
-  const objs = []; const add = s => { objs.push(s); return objs.length; };
-  const kids = []; const catalogId = add(null), pagesId = add(null);
-  for (const pg of pages) {
-    const c = await pageCanvas(pg, { scale: o.scale || 2.5, title: o.title, mono: o.mono });
-    const w = c.width, h = c.height; const d = c.getContext('2d').getImageData(0, 0, w, h).data;
-    const rgb = new Uint8Array(w * h * 3); for (let i = 0, j = 0; i < d.length; i += 4, j += 3) { rgb[j] = d[i]; rgb[j + 1] = d[i + 1]; rgb[j + 2] = d[i + 2]; }
-    const z = await zlibDeflate(rgb);
-    const iw = w / (o.scale || 2.5) * 0.75, ih = h / (o.scale || 2.5) * 0.75; // px → pt
-    let PW, PH;
-    if (o.paper === 'fit' || !PAPER[o.paper]) { PW = iw + 56; PH = ih + 56; }
-    else { [PW, PH] = PAPER[o.paper]; const land = o.orient === 'landscape' || (o.orient !== 'portrait' && iw > ih); if (land) [PW, PH] = [PH, PW]; }
-    const k = Math.min((PW - 56) / iw, (PH - 56) / ih, o.paper === 'fit' ? 1 : 1.6); const dw = iw * k, dh = ih * k; const dx = (PW - dw) / 2, dy = PH - 28 - dh;
-    const imgId = add({ dict: `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${z.length} >>`, data: z });
-    const content = `q ${dw.toFixed(2)} 0 0 ${dh.toFixed(2)} ${dx.toFixed(2)} ${dy.toFixed(2)} cm /Im1 Do Q`;
-    const cId = add({ dict: `<< /Length ${content.length} >>`, data: KD.u8(content) });
-    const pId = add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PW.toFixed(2)} ${PH.toFixed(2)}] /Resources << /XObject << /Im1 ${imgId} 0 R >> >> /Contents ${cId} 0 R >>`);
-    kids.push(pId);
-  }
-  objs[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-  objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
-  const infoId = add(`<< /Producer (KapiDiagram - CappySoft.pl) /Title <${utf16hex(KD.P.title)}> /CreationDate (D:${new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)}) >>`);
-  const parts = []; let len = 0; const offs = [];
-  const push = x => { const u = typeof x === 'string' ? KD.u8(x) : x; parts.push(u); len += u.length; };
-  push('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n');
-  objs.forEach((o, i) => { offs.push(len); if (typeof o === 'string') push(`${i + 1} 0 obj\n${o}\nendobj\n`); else { push(`${i + 1} 0 obj\n${o.dict}\nstream\n`); push(o.data); push('\nendstream\nendobj\n'); } });
-  const xref = len; push(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root ${catalogId} 0 R /Info ${infoId} 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-  return new Blob(parts, { type: 'application/pdf' });
+  const cs = []; for (const pg of pages) cs.push(await pageCanvas(pg, { scale: o.scale || 2.5, title: o.title, mono: o.mono }));
+  return office.pdf(cs, { title: KD.P.title, paper: o.paper || 'fit', orient: o.orient });
 }
-function utf16hex(s) { let h = 'FEFF'; for (const ch of String(s)) { const c = ch.codePointAt(0); if (c > 0xffff) continue; h += c.toString(16).padStart(4, '0').toUpperCase(); } return h; }
 IO.makePdf = makePdf;
-
-/* ============ DOCX ============ */
 async function makeDocx(pages) {
-  const imgs = []; for (const pg of pages) { const c = await pageCanvas(pg, { scale: 2 }); imgs.push({ c, png: new Uint8Array(await (await canvasBlob(c, 'image/png')).arrayBuffer()) }); }
-  const maxW = 6.3 * 914400, maxH = 8.6 * 914400;
-  const body = pages.map((pg, i) => {
-    const { c } = imgs[i]; let cx = c.width / 2 * 9525, cy = c.height / 2 * 9525; const k = Math.min(1, maxW / cx, maxH / cy); cx = Math.round(cx * k); cy = Math.round(cy * k);
-    return `${i ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : ''}<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">${xesc(pages.length > 1 ? `${KD.P.title} – ${pg.name}` : KD.P.title)}</w:t></w:r></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${i + 1}" name="Diagram ${i + 1}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${i + 1}" name="diagram${i + 1}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rImg${i + 1}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:i/><w:color w:val="64748B"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">${xesc(t('Rysunek', 'Figure'))} ${i + 1}. ${xesc(pg.name)} – KapiDiagram</w:t></w:r></w:p>`;
-  }).join('');
-  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="${KD.lang === 'en' ? 'en-US' : 'pl-PL'}"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="160"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="3730A3"/><w:sz w:val="32"/></w:rPr></w:style></w:styles>`;
-  const files = [
-    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>` },
-    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>` },
-    { name: 'word/_rels/document.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${imgs.map((_, i) => `<Relationship Id="rImg${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/diagram${i + 1}.png"/>`).join('')}</Relationships>` },
-    { name: 'word/document.xml', data: doc }, { name: 'word/styles.xml', data: styles },
-    ...imgs.map((im, i) => ({ name: `word/media/diagram${i + 1}.png`, data: im.png })),
-    ...docProps(),
-  ];
-  return makeZip(files, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  return office.docx(KD.P.title, (await pageImages(pages)).flatMap(({ title, png, w, h }, i) => [...(i ? [{ k: 'pb' }] : []), { k: 'h1', text: title }, { k: 'img', png, w, h }, { k: 'caption', text: `${t('Rysunek', 'Figure')} ${i + 1}. ${pages[i].name} – KapiDiagram` }]));
 }
+async function makePptx(pages) { return office.pptx(KD.P.title, (await pageImages(pages)).map(({ title, ...image }) => ({ title, image }))); }
+
+/* ============ właściwości dokumentu (Visio) ============ */
 function docProps(app = 'KapiDiagram') {
   const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   return [{ name: 'docProps/core.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xesc(KD.P.title)}</dc:title><dc:creator>KapiDiagram</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>` },
     { name: 'docProps/app.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${app} – CappySoft.pl</Application></Properties>` }];
-}
-
-/* ============ PPTX ============ */
-const NS_P = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
-const GRP = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
-const THEME = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="KapiDiagram"><a:themeElements><a:clrScheme name="KapiDiagram"><a:dk1><a:srgbClr val="1E293B"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="312E81"/></a:dk2><a:lt2><a:srgbClr val="F1F5F9"/></a:lt2><a:accent1><a:srgbClr val="4F46E5"/></a:accent1><a:accent2><a:srgbClr val="7C3AED"/></a:accent2><a:accent3><a:srgbClr val="0D9488"/></a:accent3><a:accent4><a:srgbClr val="0284C7"/></a:accent4><a:accent5><a:srgbClr val="EA580C"/></a:accent5><a:accent6><a:srgbClr val="16A34A"/></a:accent6><a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink></a:clrScheme><a:fontScheme name="KapiDiagram"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="KapiDiagram"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="28575"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`;
-async function makePptx(pages) {
-  const SW = 12192000, SH = 6858000; const files = []; const slides = [];
-  for (let i = 0; i < pages.length; i++) {
-    const pg = pages[i]; const c = await pageCanvas(pg, { scale: 2 }); const png = new Uint8Array(await (await canvasBlob(c, 'image/png')).arrayBuffer());
-    let cx = c.width / 2 * 9525, cy = c.height / 2 * 9525; const k = Math.min((SW - 914400) / cx, (SH - 1600200) / cy); cx = Math.round(cx * k); cy = Math.round(cy * k);
-    const ox = Math.round((SW - cx) / 2), oy = Math.round(1200000 + (SH - 1200000 - 300000 - cy) / 2);
-    const title = pages.length > 1 ? `${KD.P.title} – ${pg.name}` : KD.P.title;
-    files.push({ name: `ppt/slides/slide${i + 1}.xml`, data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld ${NS_P}><p:cSld><p:spTree>${GRP}<p:sp><p:nvSpPr><p:cNvPr id="2" name="${xesc(t('Tytuł', 'Title'))}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="300000"/><a:ext cx="${SW - 914400}" cy="700000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="ctr"/><a:lstStyle/><a:p><a:r><a:rPr lang="${KD.lang === 'en' ? 'en-US' : 'pl-PL'}" sz="3000" b="1"><a:solidFill><a:srgbClr val="312E81"/></a:solidFill></a:rPr><a:t>${xesc(title)}</a:t></a:r></a:p></p:txBody></p:sp><p:pic><p:nvPicPr><p:cNvPr id="3" name="Diagram"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${ox}" y="${oy}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>` });
-    files.push({ name: `ppt/slides/_rels/slide${i + 1}.xml.rels`, data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/diagram${i + 1}.png"/></Relationships>` });
-    files.push({ name: `ppt/media/diagram${i + 1}.png`, data: png });
-    slides.push(i + 1);
-  }
-  files.unshift(
-    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${slides.map(i => `<Override PartName="/ppt/slides/slide${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`).join('')}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>` },
-    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>` },
-    { name: 'ppt/presentation.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation ${NS_P} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${slides.map(i => `<p:sldId id="${255 + i}" r:id="rId${i + 2}"/>`).join('')}</p:sldIdLst><p:sldSz cx="${SW}" cy="${SH}"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle/></p:presentation>` },
-    { name: 'ppt/_rels/presentation.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>${slides.map(i => `<Relationship Id="rId${i + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i}.xml"/>`).join('')}</Relationships>` },
-    { name: 'ppt/slideMasters/slideMaster1.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster ${NS_P}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>${GRP}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>` },
-    { name: 'ppt/slideMasters/_rels/slideMaster1.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>` },
-    { name: 'ppt/slideLayouts/slideLayout1.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout ${NS_P} type="blank" preserve="1"><p:cSld name="Blank"><p:spTree>${GRP}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>` },
-    { name: 'ppt/slideLayouts/_rels/slideLayout1.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>` },
-    { name: 'ppt/theme/theme1.xml', data: THEME },
-    ...docProps(),
-  );
-  return makeZip(files, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
 }
 
 /* ============ opis węzła tekstem (dla formatów bez naszych kształtów) ============ */

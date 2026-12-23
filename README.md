@@ -108,12 +108,13 @@ node tools/safe-test.js       # spreparowane pliki, importy, pamięć i adres ni
 
 ## Struktura
 
-- `js/util.js`: tekst, geometria, ZIP, kompresja
+- `js/kapi-office.js`: wspólny moduł KapiOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
+- `js/util.js`: tekst, geometria
 - `js/model.js`: projekt, strony, historia zmian
 - `js/render.js`: rysowanie kształtów, prowadzenie linii, zakończenia, SVG strony
 - `js/editor.js`: płótno, myszka, klawiatura, schowek
 - `js/ui.js`: menu, paleta, inspektor, okna
-- `js/io.js`: wszystkie eksporty i importy, druk
+- `js/io.js`: wszystkie eksporty i importy (Word, PDF, PowerPoint przez KapiOffice), druk
 - `js/app.js`: start, zapis i odczyt, autozapis
 - `js/layout.js`: automatyczne układanie
 - `js/expr.js`: język wyrażeń schematów (interpreter i tłumaczenie na języki programowania)
