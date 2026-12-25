@@ -1,6 +1,6 @@
 # CappyDiagram
 
-🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [CappyDiagram na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapidiagram/)
+🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [CappyDiagram na CappySoft.pl](https://cappysoft.pl/2026/12/18/cappydiagram/)
 
 Projektant diagramów z kapibarą: **bazy danych (E/R)**, **UML**, **schematy blokowe** i **sieci komputerowe** w jednym programie. Działa w przeglądarce, bez instalacji i bez internetu, po polsku i po angielsku. Ma tryb jasny i ciemny.
 
