@@ -1,4 +1,4 @@
-/* KapiDiagram · język wyrażeń schematów blokowych: parser, interpreter i tłumaczenie na języki programowania */
+/* CappyDiagram · język wyrażeń schematów blokowych: parser, interpreter i tłumaczenie na języki programowania */
 'use strict';
 (function () {
 const { t } = KD;

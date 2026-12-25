@@ -1,4 +1,4 @@
-/* KapiDiagram · automatyczne układanie (warstwowe, w stylu Sugiyamy) oraz wyrównywanie */
+/* CappyDiagram · automatyczne układanie (warstwowe, w stylu Sugiyamy) oraz wyrównywanie */
 'use strict';
 (function () {
 /** układa węzły strony warstwami: dir 'TB' (z góry na dół) albo 'LR' (od lewej) */

@@ -1,11 +1,11 @@
-/* KapiDiagram · model projektu: projekt → strony → węzły i krawędzie; historia zmian */
+/* CappyDiagram · model projektu: projekt → strony → węzły i krawędzie; historia zmian */
 'use strict';
 (function () {
 const { uid, deep, t, plain, isObj, text, oneOf, safeId, uniqueIds, num, color, imgSrc } = KD;
 
 KD.FORMAT = 'KapiDiagram';
 KD.VERSION = 1;
-KD.EXT = '.KapiDiagram';
+KD.EXT = '.CappyDiagram';
 KD.MOD = Object.create(null); // bez pól wbudowanych: typ „constructor” z pliku nie jest kształtem
 //     // moduły: er, uml, flow (+ ogólny)
 KD.SH = Object.create(null);       // kształty
@@ -116,7 +116,7 @@ KD.cleanPage = pg => {
 };
 /** wczytany projekt (także starszych wersji) → sprawdzona kopia */
 KD.normalize = P => {
-  if (!P || !Array.isArray(P.pages)) throw new Error(t('To nie jest plik KapiDiagram.', 'Not a KapiDiagram file.'));
+  if (!P || !Array.isArray(P.pages)) throw new Error(t('To nie jest plik CappyDiagram.', 'Not a CappyDiagram file.'));
   P = plain(P); P.format = KD.FORMAT; P.version = KD.VERSION; P.title = text(P.title) || t('Mój diagram', 'My diagram');
   P.pages = uniqueIds(P.pages.map(KD.cleanPage).filter(Boolean)); if (!P.pages.length) P.pages.push(KD.newPage());
   P.cur = Math.round(num(P.cur, 0, 0, P.pages.length - 1)); return P;

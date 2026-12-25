@@ -1,4 +1,4 @@
-/* KapiDiagram · kształty ogólne (dostępne we wszystkich modułach) i proste połączenia */
+/* CappyDiagram · kształty ogólne (dostępne we wszystkich modułach) i proste połączenia */
 'use strict';
 (function () {
 const { t, esc } = KD;

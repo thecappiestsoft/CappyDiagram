@@ -1,4 +1,4 @@
-/* KapiDiagram · rysowanie: kształty, prowadzenie połączeń, zakończenia linii, cała strona jako SVG */
+/* CappyDiagram · rysowanie: kształty, prowadzenie połączeń, zakończenia linii, cała strona jako SVG */
 'use strict';
 (function () {
 const { esc, num, color, wrap, measure, FONT, MONO, polyAt, clamp, dist } = KD;

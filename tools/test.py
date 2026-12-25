@@ -1,4 +1,4 @@
-"""Testy KapiDiagramu w prawdziwej przeglądarce (Playwright + Chromium).
+"""Testy CappyDiagramu w prawdziwej przeglądarce (Playwright + Chromium).
 Użycie: python3 tools/test.py [--out katalog] [--shots]
 Sprawdza: start bez błędów, szablony wszystkich modułów, łączenie myszą, edycję tekstu,
 sprawdzanie i uruchamianie schematu, wszystkie eksporty oraz import z powrotem (round-trip)."""
@@ -131,7 +131,7 @@ with sync_playwright() as p:
     E("window.showSaveFilePicker = undefined;")
     with pg.expect_download() as d: E("await KD.app.save(true);")
     path = f'{OUT}/{d.value.suggested_filename}'; d.value.save_as(path); res['kd'] = path
-    ok(path.endswith('.KapiDiagram') and json.load(open(path))['format'] == 'KapiDiagram' and len(json.load(open(path))['pages']) == 5, f'zapis projektu {os.path.basename(path)}')
+    ok(path.endswith('.CappyDiagram') and json.load(open(path))['format'] == 'KapiDiagram' and len(json.load(open(path))['pages']) == 5, f'zapis projektu {os.path.basename(path)}')
     # poprawność plików
     from pypdf import PdfReader
     ok(len(PdfReader(res['pdf']).pages) == 5, 'PDF: 5 stron')

@@ -1,4 +1,4 @@
-/* KapiDiagram · moduł schematów blokowych: klocki, sprawdzanie, uruchamianie krok po kroku, kod w 6 językach */
+/* CappyDiagram · moduł schematów blokowych: klocki, sprawdzanie, uruchamianie krok po kroku, kod w 6 językach */
 'use strict';
 (function () {
 const { t, esc, one } = KD;

@@ -1,10 +1,10 @@
-# KapiDiagram
+# CappyDiagram
 
-🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [KapiDiagram na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapidiagram/)
+🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [CappyDiagram na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapidiagram/)
 
 Projektant diagramów z kapibarą: **bazy danych (E/R)**, **UML**, **schematy blokowe** i **sieci komputerowe** w jednym programie. Działa w przeglądarce, bez instalacji i bez internetu, po polsku i po angielsku. Ma tryb jasny i ciemny.
 
-Jeden projekt (plik **`.KapiDiagram`**) może mieć wiele stron, a każda strona może korzystać z innego modułu. Na przykład w jednym pliku mogą być model bazy, diagram klas i algorytm.
+Jeden projekt (plik **`.CappyDiagram`**) może mieć wiele stron, a każda strona może korzystać z innego modułu. Na przykład w jednym pliku mogą być model bazy, diagram klas i algorytm.
 
 ## Moduły
 
@@ -70,28 +70,28 @@ Jeden projekt (plik **`.KapiDiagram`**) może mieć wiele stron, a każda strona
 
 | | Formaty |
 |---|---|
-| Projekt | **`.KapiDiagram`** (JSON, wszystkie strony) |
+| Projekt | **`.CappyDiagram`** (JSON, wszystkie strony) |
 | Obrazy | PNG (1×–4×, przezroczyste tło), JPG, WebP, BMP, SVG |
 | Dokumenty | PDF (A4/A3/Letter, orientacja, wiele stron, opcjonalnie czarno-biały do druku), Word **DOCX**, PowerPoint **PPTX**, interaktywna strona **HTML**, Markdown z blokami Mermaid |
 | Inne programy | **draw.io / diagrams.net**, **Visio VSDX** (podstawowy), GraphML (yEd), DOT (Graphviz), Mermaid, PlantUML |
 | Moduły | SQL ×4, DBML · kod klas ×6, XMI · program ×6 · tabela adresacji CSV/Markdown |
-| **Import** | `.KapiDiagram`, draw.io (także skompresowany), VSDX, Mermaid (flowchart, classDiagram, sequenceDiagram, erDiagram, również z plików `.md`), PlantUML, SQL, DBML, XMI, GraphML, DOT, obrazy |
+| **Import** | `.CappyDiagram`, draw.io (także skompresowany), VSDX, Mermaid (flowchart, classDiagram, sequenceDiagram, erDiagram, również z plików `.md`), PlantUML, SQL, DBML, XMI, GraphML, DOT, obrazy |
 | **Druk** | przycisk 🖨️ / Ctrl+P: bieżąca strona lub wszystkie, A4/A3/Letter, orientacja, dopasowanie, tytuł; tryb **🖤 oszczędzanie tuszu** (czarne linie i teksty, białe wypełnienia, nagłówki w białych ramkach, bez cieni – widoczny od razu w podglądzie) |
 
 ## Uruchomienie
 
-Wystarczy otworzyć `index.html` albo jednoplikową wersję `dist/KapiDiagram.html`. Można też uruchomić dowolny serwer HTTP:
+Wystarczy otworzyć `index.html` albo jednoplikową wersję `dist/CappyDiagram.html`. Można też uruchomić dowolny serwer HTTP:
 
 ```bash
 python3 -m http.server 8000   # http://localhost:8000
-node tools/bundle.js          # dist/KapiDiagram.html + dist/kapidiagram-embed.js
+node tools/bundle.js          # dist/CappyDiagram.html + dist/kapidiagram-embed.js
 python3 tools/test.py         # testy w Chromium (Playwright); opcjonalnie LibreOffice
 node tools/safe-test.js       # spreparowane pliki, importy, pamięć i adres niczego nie uruchamiają (bez bibliotek, Chrome lub Edge)
 ```
 
 ## Osadzanie w innych programach
 
-`dist/kapidiagram-embed.js` zawiera całą aplikację jako tekst (`window.KAPIDIAGRAM_HTML`). Program osadzający podaje parametry w `window.KD_PARAMS`, np. `{ embed: '1', module: 'er', lang: 'pl', spec }`. Z tego korzysta projektant E/R w **KapiPasta - Bazy Danych**.
+`dist/kapidiagram-embed.js` zawiera całą aplikację jako tekst (`window.KAPIDIAGRAM_HTML`). Program osadzający podaje parametry w `window.KD_PARAMS`, np. `{ embed: '1', module: 'er', lang: 'pl', spec }`. Z tego korzysta projektant E/R w **CappyPasta - Bazy Danych**.
 
 ## Skróty
 
@@ -108,13 +108,13 @@ node tools/safe-test.js       # spreparowane pliki, importy, pamięć i adres ni
 
 ## Struktura
 
-- `js/kapi-office.js`: wspólny moduł KapiOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
+- `js/kapi-office.js`: wspólny moduł CappyOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
 - `js/util.js`: tekst, geometria
 - `js/model.js`: projekt, strony, historia zmian
 - `js/render.js`: rysowanie kształtów, prowadzenie linii, zakończenia, SVG strony
 - `js/editor.js`: płótno, myszka, klawiatura, schowek
 - `js/ui.js`: menu, paleta, inspektor, okna
-- `js/io.js`: wszystkie eksporty i importy (Word, PDF, PowerPoint przez KapiOffice), druk
+- `js/io.js`: wszystkie eksporty i importy (Word, PDF, PowerPoint przez CappyOffice), druk
 - `js/app.js`: start, zapis i odczyt, autozapis
 - `js/layout.js`: automatyczne układanie
 - `js/expr.js`: język wyrażeń schematów (interpreter i tłumaczenie na języki programowania)

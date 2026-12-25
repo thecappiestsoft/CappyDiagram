@@ -1,4 +1,4 @@
-/* KapiDiagram · edytor płótna: widok, zaznaczanie, przeciąganie, łączenie uchwytami, edycja tekstu, schowek, klawiatura */
+/* CappyDiagram · edytor płótna: widok, zaznaczanie, przeciąganie, łączenie uchwytami, edycja tekstu, schowek, klawiatura */
 'use strict';
 (function () {
 const { t, esc, color, clamp, round, $, rectHit } = KD;

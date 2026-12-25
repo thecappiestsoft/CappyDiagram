@@ -1,4 +1,4 @@
-/* KapiDiagram · moduł sieci komputerowych: urządzenia, interfejsy, adresacja IPv4, sprawdzanie i tabela adresacji */
+/* CappyDiagram · moduł sieci komputerowych: urządzenia, interfejsy, adresacja IPv4, sprawdzanie i tabela adresacji */
 'use strict';
 (function () {
 const { t, esc, own, one, md, measure, FONT, MONO } = KD;

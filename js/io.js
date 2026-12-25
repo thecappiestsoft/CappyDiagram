@@ -1,11 +1,11 @@
-/* KapiDiagram · eksport i import: obrazy, PDF, Office (DOCX, PPTX, VSDX), draw.io, GraphML, DOT, Mermaid, PlantUML, HTML, Markdown */
+/* CappyDiagram · eksport i import: obrazy, PDF, Office (DOCX, PPTX, VSDX), draw.io, GraphML, DOT, Mermaid, PlantUML, HTML, Markdown */
 'use strict';
 (function () {
 const { t, esc, xesc, num, color, one, md, fence, makeZip, readZip, download, safeName, b64, unb64, inflateRaw } = KD;
 const IO = KD.io = {};
 
-/* ============ obrazy, PDF, Word, PowerPoint: moduł KapiOffice (js/kapi-office.js) ============ */
-const office = KD.office = KapiOffice.create({ app: 'KapiDiagram', lang: () => KD.lang });
+/* ============ obrazy, PDF, Word, PowerPoint: moduł CappyOffice (js/kapi-office.js) ============ */
+const office = KD.office = CappyOffice.create({ app: 'CappyDiagram', lang: () => KD.lang });
 const { svgToCanvas, bmp, blob: canvasBlob } = office;
 IO.svgToCanvas = svgToCanvas;
 async function pageCanvas(pg, o = {}) { return svgToCanvas(KD.pageSVG(pg, { bg: o.transparent ? '' : '#ffffff', title: o.title ? pg.name : '', pad: o.pad, mono: o.mono, flat: o.mono }), o.scale || 2); }
@@ -21,14 +21,14 @@ async function makePdf(pages, o = {}) {
 }
 IO.makePdf = makePdf;
 async function makeDocx(pages) {
-  return office.docx(KD.P.title, (await pageImages(pages)).flatMap(({ title, png, w, h }, i) => [...(i ? [{ k: 'pb' }] : []), { k: 'h1', text: title }, { k: 'img', png, w, h }, { k: 'caption', text: `${t('Rysunek', 'Figure')} ${i + 1}. ${pages[i].name} – KapiDiagram` }]));
+  return office.docx(KD.P.title, (await pageImages(pages)).flatMap(({ title, png, w, h }, i) => [...(i ? [{ k: 'pb' }] : []), { k: 'h1', text: title }, { k: 'img', png, w, h }, { k: 'caption', text: `${t('Rysunek', 'Figure')} ${i + 1}. ${pages[i].name} – CappyDiagram` }]));
 }
 async function makePptx(pages) { return office.pptx(KD.P.title, (await pageImages(pages)).map(({ title, ...image }) => ({ title, image }))); }
 
 /* ============ właściwości dokumentu (Visio) ============ */
-function docProps(app = 'KapiDiagram') {
+function docProps(app = 'CappyDiagram') {
   const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-  return [{ name: 'docProps/core.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xesc(KD.P.title)}</dc:title><dc:creator>KapiDiagram</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>` },
+  return [{ name: 'docProps/core.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xesc(KD.P.title)}</dc:title><dc:creator>CappyDiagram</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>` },
     { name: 'docProps/app.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${app} – CappySoft.pl</Application></Properties>` }];
 }
 
@@ -55,7 +55,7 @@ function htmlLabel(n) {
   return `<p style="margin:0;padding:4px;text-align:center">${n.d.stereo ? `<i>«${h(n.d.stereo)}»</i><br/>` : ''}<b${n.d.abstract ? ' style="font-style:italic"' : ''}>${h(n.text)}</b></p>${n.d.hideA ? '' : `<hr size="1"/><p style="margin:0 6px">${(n.d.attrs || []).map(h).join('<br/>') || '&nbsp;'}</p>`}${n.d.hideO ? '' : `<hr size="1"/><p style="margin:0 6px">${(n.d.ops || []).map(h).join('<br/>') || '&nbsp;'}</p>`}`;
 }
 function toDrawio(pages) {
-  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<mxfile host="KapiDiagram" agent="KapiDiagram – CappySoft.pl" version="24.0.0">`];
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<mxfile host="CappyDiagram" agent="CappyDiagram – CappySoft.pl" version="24.0.0">`];
   pages.forEach((pg, pi) => {
     out.push(`  <diagram id="${xesc(pg.id)}" name="${xesc(pg.name)}">`, '    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">', '      <root>', '        <mxCell id="0"/>', '        <mxCell id="1" parent="0"/>');
     for (const n of KD.drawOrder(pg)) {
@@ -284,12 +284,12 @@ function toHtml(pages) {
   return `<!DOCTYPE html>
 <html lang="${esc(KD.lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(KD.P.title)}</title>
 <style>body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#eef2ff;color:#1e293b}header{display:flex;gap:10px;align-items:center;padding:10px 16px;background:linear-gradient(90deg,#312e81,#4f46e5);color:#fff}header h1{font-size:18px;margin:0 12px 0 0}header button{border:0;border-radius:8px;padding:6px 12px;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;font:inherit}header button.on{background:#fff;color:#312e81}#view{position:absolute;top:52px;bottom:30px;left:0;right:0;overflow:hidden;cursor:grab}#view svg{position:absolute;transform-origin:0 0;box-shadow:0 6px 30px rgba(15,23,42,.15);border-radius:10px}footer{position:fixed;bottom:0;left:0;right:0;height:30px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#64748b}</style></head>
-<body><header><h1>${esc(KD.P.title)}</h1>${pages.length > 1 ? pages.map((p, i) => `<button data-i="${i}"${i ? '' : ' class="on"'}>${esc(p.name)}</button>`).join('') : ''}<span style="flex:1"></span><button id="fit">⤢</button></header><div id="view"></div><footer>${esc(t('Utworzono w KapiDiagram', 'Made with KapiDiagram'))} · © 2026 CappySoft.pl · ${esc(t('kółko myszy – powiększenie, przeciąganie – przesuwanie', 'wheel – zoom, drag – pan'))}</footer>
+<body><header><h1>${esc(KD.P.title)}</h1>${pages.length > 1 ? pages.map((p, i) => `<button data-i="${i}"${i ? '' : ' class="on"'}>${esc(p.name)}</button>`).join('') : ''}<span style="flex:1"></span><button id="fit">⤢</button></header><div id="view"></div><footer>${esc(t('Utworzono w CappyDiagram', 'Made with CappyDiagram'))} · © 2026 CappySoft.pl · ${esc(t('kółko myszy – powiększenie, przeciąganie – przesuwanie', 'wheel – zoom, drag – pan'))}</footer>
 <script>const S=${JSON.stringify(svgs).replace(/</g, '\\u003c')};const v=document.getElementById('view');let z=1,x=0,y=0,cur=0,el;function show(i){cur=i;v.innerHTML=S[i];el=v.firstElementChild;fit();document.querySelectorAll('header button[data-i]').forEach(b=>b.classList.toggle('on',+b.dataset.i===i));}function ap(){el.style.transform='translate('+x+'px,'+y+'px) scale('+z+')';}function fit(){const w=+el.getAttribute('width'),h=+el.getAttribute('height');z=Math.min((v.clientWidth-40)/w,(v.clientHeight-40)/h,1.5);x=(v.clientWidth-w*z)/2;y=(v.clientHeight-h*z)/2;ap();}v.addEventListener('wheel',e=>{e.preventDefault();const k=Math.exp(-e.deltaY*0.0015),r=v.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;x=mx-(mx-x)*k;y=my-(my-y)*k;z*=k;ap();},{passive:false});let d=null;v.addEventListener('pointerdown',e=>{d={sx:e.clientX,sy:e.clientY,x,y};v.setPointerCapture(e.pointerId);});v.addEventListener('pointermove',e=>{if(!d)return;x=d.x+e.clientX-d.sx;y=d.y+e.clientY-d.sy;ap();});v.addEventListener('pointerup',()=>{d=null;});document.querySelectorAll('header button[data-i]').forEach(b=>b.onclick=()=>show(+b.dataset.i));document.getElementById('fit').onclick=fit;addEventListener('resize',fit);show(0);</script></body></html>
 `;
 }
 function toMarkdown(pages) {
-  const L = [`# ${md(KD.P.title)}`, '', `> ${t('Wygenerowano w KapiDiagram', 'Generated by KapiDiagram')} · © 2026 CappySoft.pl`, ''];
+  const L = [`# ${md(KD.P.title)}`, '', `> ${t('Wygenerowano w CappyDiagram', 'Generated by CappyDiagram')} · © 2026 CappySoft.pl`, ''];
   for (const pg of pages) {
     L.push(`## ${md(pg.name)}`, '', fence(mermaidOf(pg).trim(), 'mermaid'), '');
     if (pg.module === 'er') { for (const n of pg.nodes.filter(n => n.type === 'er.entity')) { L.push(`### ${md(n.text)}`, '', `| ${t('Kolumna', 'Column')} | ${t('Typ', 'Type')} | ${t('Klucz', 'Key')} | NULL |`, '|---|---|---|---|'); (n.d.attrs || []).forEach(a => L.push(`| ${md(a.n)} | ${md(a.t)} | ${[a.pk && 'PK', a.fk && 'FK', a.uq && 'UQ'].filter(Boolean).join(', ')} | ${a.nn || a.pk ? 'NOT NULL' : ''} |`)); L.push(''); } }
@@ -304,7 +304,7 @@ IO.formats = () => {
   const P = KD.P, pg = KD.page(); const mod = KD.mod(pg); const nm = safeName(P.title);
   const scope = o => (o.all ? P.pages : [pg]);
   return [
-    { id: 'kd', grp: 'proj', icon: '🦫', name: t('Projekt KapiDiagram', 'KapiDiagram project'), ext: KD.EXT, run: () => KD.app.save(true) },
+    { id: 'kd', grp: 'proj', icon: '🦫', name: t('Projekt CappyDiagram', 'CappyDiagram project'), ext: KD.EXT, run: () => KD.app.save(true) },
     { id: 'png', grp: 'img', icon: '🖼️', name: 'PNG', ext: '.png', opts: ['scale', 'transparent', 'title'], run: async o => download(`${nm}.png`, await canvasBlob(await pageCanvas(pg, o), 'image/png')) },
     { id: 'jpg', grp: 'img', icon: '📷', name: 'JPG', ext: '.jpg', opts: ['scale', 'quality', 'title'], run: async o => download(`${nm}.jpg`, await canvasBlob(await pageCanvas(pg, { ...o, transparent: false }), 'image/jpeg', o.quality || 0.92)) },
     { id: 'webp', grp: 'img', icon: '🌐', name: 'WebP', ext: '.webp', opts: ['scale', 'transparent', 'title'], run: async o => download(`${nm}.webp`, await canvasBlob(await pageCanvas(pg, o), 'image/webp', 0.95)) },
@@ -328,17 +328,17 @@ IO.groups = () => ({ proj: t('Projekt', 'Project'), img: t('Obrazy', 'Images'), 
 
 /* ============ import ============ */
 IO.importFormats = () => [
-  ['.KapiDiagram, .json', t('Projekt KapiDiagram', 'KapiDiagram project')], ['.drawio, .xml', 'draw.io / diagrams.net'], ['.vsdx', 'Visio'], ['.mmd, .mermaid, .md', 'Mermaid'], ['.puml, .plantuml', 'PlantUML'],
+  ['.CappyDiagram, .KapiDiagram, .json', t('Projekt CappyDiagram', 'CappyDiagram project')], ['.drawio, .xml', 'draw.io / diagrams.net'], ['.vsdx', 'Visio'], ['.mmd, .mermaid, .md', 'Mermaid'], ['.puml, .plantuml', 'PlantUML'],
   ['.sql', t('SQL – CREATE TABLE (diagram E/R)', 'SQL – CREATE TABLE (E/R diagram)')], ['.dbml', 'DBML (dbdiagram.io)'], ['.xmi', 'XMI (UML)'], ['.graphml', 'GraphML (yEd)'], ['.dot, .gv', 'DOT (Graphviz)'], ['.png, .jpg, .svg, .webp, .gif', t('Obraz (wstawiany na stronę)', 'Image (inserted into page)')],
 ];
-IO.accept = '.kapidiagram,.KapiDiagram,.json,.drawio,.xml,.vsdx,.mmd,.mermaid,.md,.puml,.plantuml,.pu,.iuml,.sql,.dbml,.xmi,.uml,.graphml,.dot,.gv,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg';
+IO.accept = '.cappydiagram,.CappyDiagram,.kapidiagram,.KapiDiagram,.json,.drawio,.xml,.vsdx,.mmd,.mermaid,.md,.puml,.plantuml,.pu,.iuml,.sql,.dbml,.xmi,.uml,.graphml,.dot,.gv,.txt,.png,.jpg,.jpeg,.gif,.webp,.svg';
 IO.openFile = async (file, at) => {
   const name = file.name || ''; const ext = (/\.[^.]+$/.exec(name) || [''])[0].toLowerCase();
   try {
     if (/^\.(png|jpe?g|gif|webp|svg|bmp)$/.test(ext)) { const mime = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' }[ext]; const f2 = file.type ? file : new File([file], name, { type: mime }); IO.insertImage(await KD.readFileAs(f2, 'url'), at); return; }
     if (ext === '.vsdx') { IO.addPages(await parseVsdx(await KD.readFileAs(file, 'buf')), name); return; }
     const text = await KD.readFileAs(file, 'text');
-    if (ext === '.kapidiagram' || (ext === '.json' && /"format"\s*:\s*"KapiDiagram"/.test(text))) { KD.app.loadProject(JSON.parse(text), name); return; }
+    if ((ext === '.cappydiagram' || ext === '.kapidiagram') || (ext === '.json' && /"format"\s*:\s*"KapiDiagram"/.test(text))) { KD.app.loadProject(JSON.parse(text), name); return; }
     if (ext === '.drawio' || (ext === '.xml' && /<mxfile|<mxGraphModel/.test(text))) { IO.addPages(await parseDrawio(text), name); return; }
     if (ext === '.graphml') { IO.addPages([parseGraphML(text)], name); return; }
     if (ext === '.dot' || ext === '.gv') { IO.addPages([parseDot(text)], name); return; }
@@ -400,7 +400,7 @@ IO.print = (o = {}) => {
   const [PW, PH] = land ? [paper[1], paper[0]] : paper; const head = o.title === false ? 0 : 12;
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   const d = f.contentDocument; d.open();
-  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KD.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}h2{font-size:13pt;margin:0 0 3mm;color:${o.mono ? '#000' : '#312e81'};height:${head ? 9 : 0}mm;overflow:hidden}.d{flex:1;display:flex;align-items:${o.fit === false ? 'flex-start' : 'center'};justify-content:center;min-height:0}.d svg{${o.fit === false ? '' : 'max-width:100%;max-height:100%;width:auto;height:auto'}}footer{font-size:7.5pt;color:#94a3b8;text-align:right;height:4mm}</style></head><body>${items.map(i => `<section>${head ? `<h2>${esc(KD.P.title)}${pages.length > 1 ? ' – ' + esc(i.pg.name) : ''}</h2>` : ''}<div class="d">${i.svg}</div><footer>KapiDiagram · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
+  d.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(KD.P.title)}</title><style>@page{size:${PW}mm ${PH}mm;margin:10mm}html,body{margin:0}body{font-family:"Segoe UI",Arial,sans-serif}section{width:${PW - 20}mm;height:${PH - 20}mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}h2{font-size:13pt;margin:0 0 3mm;color:${o.mono ? '#000' : '#312e81'};height:${head ? 9 : 0}mm;overflow:hidden}.d{flex:1;display:flex;align-items:${o.fit === false ? 'flex-start' : 'center'};justify-content:center;min-height:0}.d svg{${o.fit === false ? '' : 'max-width:100%;max-height:100%;width:auto;height:auto'}}footer{font-size:7.5pt;color:#94a3b8;text-align:right;height:4mm}</style></head><body>${items.map(i => `<section>${head ? `<h2>${esc(KD.P.title)}${pages.length > 1 ? ' – ' + esc(i.pg.name) : ''}</h2>` : ''}<div class="d">${i.svg}</div><footer>CappyDiagram · © 2026 CappySoft.pl</footer></section>`).join('')}</body></html>`);
   d.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); }, 350);
 };

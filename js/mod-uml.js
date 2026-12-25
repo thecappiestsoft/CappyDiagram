@@ -1,4 +1,4 @@
-/* KapiDiagram · moduł UML: klasy, przypadki użycia, sekwencja, aktywność, stany, komponenty i wdrożenie */
+/* CappyDiagram · moduł UML: klasy, przypadki użycia, sekwencja, aktywność, stany, komponenty i wdrożenie */
 'use strict';
 (function () {
 const { t, esc, own, one, xesc, num, measure, FONT, MONO, uid } = KD;

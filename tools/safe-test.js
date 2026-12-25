@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* node tools/safe-test.js   Dane z pliku, importu, schowka, pamięci przeglądarki i adresu nie mogą stać się kodem: ani w aplikacji, ani w eksportach.
-   Chrome lub Edge, bez internetu. Znacznik w danych próbuje tylko ustawić zmienną window.__zle. PLIK=dist/KapiDiagram.html sprawdza wersję w jednym pliku. */
+   Chrome lub Edge, bez internetu. Znacznik w danych próbuje tylko ustawić zmienną window.__zle. PLIK=dist/CappyDiagram.html sprawdza wersję w jednym pliku. */
 'use strict';
 const path = require('path'), { run, wait } = require('./browser.js'), ROOT = path.join(__dirname, '..');
 const J = JSON.stringify, FILE = process.env.PLIK || 'index.html', MODS = ['er', 'uml', 'flow', 'net'];
@@ -41,7 +41,7 @@ const tour = (T, full) => T.ev(`(async()=>{window.__zle=0;const w=ms=>new Promis
  return [...new Set(out)]})()`);
 const quiet = async (T, ok, what) => { const r = await tour(T); ok(!r.length, what + (r.length ? ' | uruchomiło się lub popsuło: ' + r.join(', ').slice(0, 900) : '')); };
 const pages = async (T, ok, what) => { const n = await T.ev('KD.P.pages.length'); for (let i = 0; i < n; i++) { await T.ev(`KD.ui.goPage(${i})`); await quiet(T, ok, `${what} (${await T.ev('KD.page().module')})`); } };
-const file = (T, o, n = 'x.KapiDiagram') => T.ev(`KD.io.openFile(new File([typeof ${o}==='string'?${o}:JSON.stringify(${o})],${J(n)}))`);
+const file = (T, o, n = 'x.CappyDiagram') => T.ev(`KD.io.openFile(new File([typeof ${o}==='string'?${o}:JSON.stringify(${o})],${J(n)}))`);
 const COUNT = '[KD.P.pages.length,...KD.P.pages.map(p=>p.nodes.length+":"+p.edges.length)].join()';
 const input = full => (T => T.ev(`(P=>[P.pages.length,...P.pages.map(p=>p.nodes.length+":"+p.edges.length)].join())(${bad(full)})`));
 
