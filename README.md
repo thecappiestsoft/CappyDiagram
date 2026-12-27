@@ -123,3 +123,7 @@ node tools/safe-test.js       # spreparowane pliki, importy, pamięć i adres ni
 ## Licencja
 
 MIT – zobacz [LICENSE](LICENSE). © 2026 CappySoft.pl
+
+## Dostępność
+
+Stan dostępności (WCAG 2.2 AA) opisuje [DOSTEPNOSC.md](DOSTEPNOSC.md).
