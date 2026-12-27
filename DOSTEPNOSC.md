@@ -16,11 +16,12 @@ Błędy WCAG w axe przed i po poprawkach: 76 → 0. Liczone łącznie na 76 ekra
 - [x] „Lista elementów” pokazuje słowami wszystko z płótna. Można z niej dodać, zaznaczyć, połączyć i usunąć elementy bez myszy (1.1.1, 2.1.1, 2.5.7). Encje mają pola i klucze, związki mają liczebność
 - [x] Płótno z klawiatury: Page Down i Page Up chodzą po elementach, strzałki przesuwają, a czytnik słyszy nazwę i położenie (2.1.1, 4.1.3)
 - [x] Nazwy typów diagramów mają czytelny kontrast
+- [x] Klawiatura na dalszych ekranach: skrypt przeszedł klawiszem Tab 19 ekranów. Nigdzie się nie zaciął, a każdy element ma nazwę (2.1.1, 2.1.2, 4.1.2)
+- [x] Okna: Esc zamyka wszystkie sprawdzone okna (3) (2.1.2)
 
 ## Do zrobienia
 
 - [ ] Test z NVDA i ręczny test klawiaturą.
-- [ ] Klawiatura na dalszych ekranach: skrypt sprawdził tylko ekran startowy i jedno okno.
 
 ## Zgłaszanie problemów
 
