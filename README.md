@@ -120,6 +120,12 @@ node tools/safe-test.js       # spreparowane pliki, importy, pamięć i adres ni
 - `js/expr.js`: język wyrażeń schematów (interpreter i tłumaczenie na języki programowania)
 - `js/shapes-gen.js`, `js/mod-er.js`, `js/mod-uml.js`, `js/mod-flow.js`, `js/mod-net.js`: moduły
 
+## Program na Windows, macOS i Linux
+
+Gotowe wersje, które działają bez internetu i przeglądarki, są w [wydaniach](https://github.com/thecappiestsoft/CappyDiagram/releases/latest). Nie mają płatnego podpisu, więc przy pierwszym uruchomieniu system pokaże ostrzeżenie.
+
+Buduje je GitHub Actions z folderu [`desktop/`](desktop): podnieś wersję w `desktop/package.json`, scal zmianę i dodaj tag z tym samym numerem, np. `v1.0.1`. Paczki trafią do szkicu wydania.
+
 ## Licencja
 
 MIT – zobacz [LICENSE](LICENSE). © 2026 CappySoft.pl
